@@ -144,6 +144,7 @@ st_trie_progress_t st_trie_match_next_single_chain(const st_trie_t * const trie,
  */
 st_trie_match_type_t st_find_longest_chain(const st_trie_t * const trie, st_cursor_t *cursor, st_trie_match_t *longest_match, uint16_t offset)
 {
+    st_debug(ST_DBG_SEQ_MATCH, "Start st_find_longest_chain: Offset %#06X\n", offset);
     st_trie_match_type_t match_type = ST_NO_MATCH;
     while (true) {
         uint8_t node_type = st_read_node_type(trie, &offset);
@@ -237,6 +238,11 @@ st_trie_match_type_t st_find_longest_chain(const st_trie_t * const trie, st_curs
         st_trie_progress_t progress;
         while ((progress = st_trie_match_next_single_chain(trie, key_triecode, &offset)) == ST_CONTINUE) {
             st_cursor_next(cursor);
+            if (st_cursor_get_matched_rule(cursor) != ST_DEFAULT_KEY_ACTION) {
+                // We can no longer match a chained rule. Convert to an output cursor
+                // and continue looking for an anchor rule
+                st_cursor_convert_to_output(cursor);
+            }
             key_triecode = st_cursor_get_triecode(cursor);
         }
         if (progress == ST_FAILED) {

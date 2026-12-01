@@ -33,7 +33,7 @@ from dataclasses import dataclass
 import re
 import textwrap
 import json
-from typing import Any, Dict, Iterator, List, Tuple, Callable
+from typing import Any, Dict, Iterator, List, Self, Tuple, Callable
 from datetime import date, datetime
 from string import digits
 from pathlib import Path
@@ -197,7 +197,7 @@ class Transformation:
 class RuleMatch:
     rule: Rule
     path: str
-    parent: 'RuleMatch'
+    parent: Self
     offset: int
     transformation: Transformation
 
@@ -205,7 +205,7 @@ class RuleMatch:
 ###############################################################################
 def add_rules_from_file(
         rules: List[Tuple[str, str]],
-        file_name: str,
+        file_name: Path,
         symbol_map: Dict[str, int],
         separator: str,
         comment: str
@@ -254,7 +254,7 @@ def add_rules_from_file(
 
 ###############################################################################
 def parse_files(
-    file_names: List[str], symbol_map: Dict[str, int],
+    file_names: List[Path], symbol_map: Dict[str, int],
     separator: str, comment: str
 ) -> List[Tuple[str, str]]:
     rules = []
@@ -409,7 +409,7 @@ def make_sequence_trie(
 
 ###############################################################################
 def generate_matches(pattern) -> list[tuple[str, str]]:
-    valid_tokens = f"[\w{''.join(SEQ_TOKEN_SYMBOLS)}{SPACE_SYMBOL}{''.join(SEQ_METACHAR_SYMBOLS)}]"
+    valid_tokens = fr"[\w{''.join(SEQ_TOKEN_SYMBOLS)}{SPACE_SYMBOL}{''.join(SEQ_METACHAR_SYMBOLS)}]"
 
     square_brackets_group = re.findall(fr"\[({valid_tokens}+)]", pattern)
     if square_brackets_group:
@@ -441,7 +441,7 @@ def generate_matches(pattern) -> list[tuple[str, str]]:
 
 
 ###############################################################################
-def parse_tokens(tokens: List[str], parse_regex: bool) -> Iterator[Tuple[int, str, str]]:
+def parse_tokens(tokens: List[str], parse_regex: bool) -> Iterator[Tuple[str, str]]:
     full_sequence, transform = tokens
 
     if parse_regex:
@@ -453,7 +453,7 @@ def parse_tokens(tokens: List[str], parse_regex: bool) -> Iterator[Tuple[int, st
 
 ###############################################################################
 def parse_file_lines(
-    file_name: str, separator: str, comment: str
+    file_name: Path, separator: str, comment: str
 ) -> Iterator[Tuple[int, str, str]]:
     """Parses lines read from `file_name` into sequence-transform pairs."""
     with open(file_name, 'rt', encoding="utf-8") as file:

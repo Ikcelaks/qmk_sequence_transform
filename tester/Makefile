@@ -1,7 +1,7 @@
 CC			:= gcc
 PYTHON		:= python3
 ODIR		:= build
-QMKPATH		?= /home/qmk/qmk_firmware
+QMKPATH		?= $(QMK_HOME)
 ST_GEN_SRC_PATH := $(ODIR)/src
 ST_GEN_PY	?= ../generator/sequence_transform_data.py
 ST_DICT 	?= sequence_transform_dict.txt
