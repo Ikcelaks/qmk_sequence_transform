@@ -958,7 +958,8 @@ if __name__ == '__main__':
             json.dump({}, cf)
 
     try:
-        SEQ_TOKEN_SYMBOLS = list(config['sequence_token_symbols'].keys())
+        # SEQ_TOKEN_SYMBOLS = list(config['sequence_token_symbols'].keys())
+        SEQ_TOKEN_SYMBOLS = config['sequence_token_symbols']
         SPACE_SYMBOL = get_symbol_config(config, 'space_symbol')
         WORDBREAK_SYMBOL = get_symbol_config(config, 'wordbreak_symbol')
         DIGIT_SYMBOL = get_symbol_config(config, 'digit_symbol')
@@ -980,7 +981,7 @@ if __name__ == '__main__':
         raise SystemExit(f"Incorrect config! {cyan(*e.args)} key is missing.")
 
     IMPLICIT_TRANSFORM_LEADING_WORDBREAK = config.get('implicit_transform_leading_wordbreak', False)
-    SEQ_TOKEN_ASCII_CHARS = list(config['sequence_token_symbols'].values())
+    SEQ_TOKEN_ASCII_CHARS = config['sequence_token_ascii_characters']
     SEQ_METACHAR_SYMBOLS = [UPPER_ALPHA_SYMBOL, ALPHA_SYMBOL, DIGIT_SYMBOL, TERMINATING_PUNCT_SYMBOL, NONTERMINATING_PUNCT_SYMBOL, PUNCT_SYMBOL, WORDBREAK_SYMBOL, ANY_SYMBOL]
     OUTPUT_FUNC_SYMBOLS = [ONE_SHOT_SHIFT_SYMBOL]
     TRANFORM_SYMBOL_MAP = generate_transform_symbol_map()

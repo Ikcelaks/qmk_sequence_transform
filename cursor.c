@@ -280,16 +280,6 @@ bool st_cursor_convert_to_output(st_cursor_t *cursor)
     return cursor_advance_to_valid_output(cursor);
 }
 //////////////////////////////////////////////////////////////////
-st_cursor_t st_cursor_save(const st_cursor_t *cursor)
-{
-    return *cursor;
-}
-//////////////////////////////////////////////////////////////////
-void st_cursor_restore(st_cursor_t *cursor, const st_cursor_t *cursor_new)
-{
-    *cursor = *cursor_new;
-}
-//////////////////////////////////////////////////////////////////
 bool st_cursor_longer_than(const st_cursor_t *cursor, const st_cursor_t *past_pos)
 {
     const int cur_pos = (cursor->index << 8)
@@ -299,18 +289,18 @@ bool st_cursor_longer_than(const st_cursor_t *cursor, const st_cursor_t *past_po
     return cur_pos > old_pos;
 }
 //////////////////////////////////////////////////////////////////
-void st_cursor_print(st_cursor_t *cursor)
+void st_cursor_print()
 {
 #ifndef NO_PRINT
-    st_cursor_t cursor_pos = st_cursor_save(cursor);
+    st_cursor_t cursor;
+    st_cursor_init(&cursor, true);
     uprintf("cursor: |");
-    while (!st_cursor_at_end(cursor)) {
-        const uint8_t code = st_cursor_get_triecode(cursor);
+    while (!st_cursor_at_end(&cursor)) {
+        const uint8_t code = st_cursor_get_triecode(&cursor);
         uprintf("%c", st_triecode_to_ascii(code));
-        st_cursor_next(cursor);
+        st_cursor_next(&cursor);
     }
     uprintf("| (%d)\n", _buffer->size);
-    st_cursor_restore(cursor, &cursor_pos);
 #endif
 }
 //////////////////////////////////////////////////////////////////
