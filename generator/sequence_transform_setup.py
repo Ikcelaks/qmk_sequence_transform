@@ -46,8 +46,9 @@ from gencheaders import write_st_gen_data_h
 class OutputAction:
     backspace_count: int
     defferred_output_count: int
+    output_length: int
     output_func: OutputFunc | None
-    output: list[OutputCode]
+    output_index: OutputIndex
 
 class OutputTable:
     _outputs_index_map: dict[bytes, OutputIndex] = {}
@@ -79,11 +80,11 @@ class CompiledRule:
         if new_count < self.output_action.defferred_output_count:
             self.output_action.defferred_output_count = new_count
             if self.sup_rule:
-                parent_min_deffer_count = new_count - len(self.output_action.output)
+                parent_min_deffer_count = new_count - self.output_action.output_length
                 self.sup_rule.update_deferred_output_count(parent_min_deffer_count)
 
     @classmethod
-    def build(cls, parsed_rule: ParsedRule, sup_rule: CompiledRule | None = None) -> Self:
+    def build(cls, outputs: OutputTable, parsed_rule: ParsedRule, sup_rule: CompiledRule | None = None) -> Self:
         sequence_suffix = parsed_rule.sequence[len(sup_rule.parsed_rule.sequence):] if sup_rule else parsed_rule.sequence
         sequence_match_path = [rc.validated_trie_code(parsed_rule.raw_line) for rc in reversed(sequence_suffix)]
         existing_output = (sup_rule.parsed_rule.transform if sup_rule else []) + sequence_suffix[:-1]
@@ -92,12 +93,14 @@ class CompiledRule:
                               min(len(parsed_rule.transform), existing_output_length))
         backspace_count = existing_output_length - first_mismatch
         output_codes = [rc.validated_output_code(parsed_rule.raw_line) for rc in parsed_rule.transform[first_mismatch:]]
+        output_index = outputs.add_output(output_codes)
         output_func = parsed_rule.outputfunc
         transform_action = OutputAction(
             backspace_count=backspace_count,
             defferred_output_count=0,
             output_func=output_func,
-            output=output_codes
+            output_index=output_index,
+            output_length=len(output_codes),
         )
         if sup_rule and backspace_count > 0:
             sup_rule.update_deferred_output_count(backspace_count)
@@ -113,51 +116,66 @@ class RuleFamilyTrie:
     children: dict[TrieCode, 'RuleFamilyTrie']
 
     def build_and_add_compiledrule(self,
+                                   outputs: OutputTable,
                                    sequence_tail: list[TrieCode],
                                    parsed_rule: ParsedRule,
                                    sup_rule: CompiledRule | None = None
                                    ) -> CompiledRule:
         current_node = self
         if not sequence_tail:
-            current_node.compiled_rule = CompiledRule.build(parsed_rule, sup_rule)
+            current_node.compiled_rule = CompiledRule.build(outputs, parsed_rule, sup_rule)
             return current_node.compiled_rule
         child_node = current_node.children.setdefault(sequence_tail[0], RuleFamilyTrie(compiled_rule=None, children={}))
-        return child_node.build_and_add_compiledrule(sequence_tail[1:],
+        return child_node.build_and_add_compiledrule(outputs,
+                                                     sequence_tail[1:],
                                                      parsed_rule,
                                                      sup_rule=current_node.compiled_rule or sup_rule)
 
 ###############################################################################
-def compile_rules(parsed_rules: list[ParsedRule]) -> list[CompiledRule]:
+def compile_rules(parsed_rules: list[ParsedRule]) -> tuple[list[CompiledRule], OutputTable]:
     def by_sequence_length(rule: ParsedRule) -> int:
         return len(rule.sequence)
+    outputs = OutputTable()
     parsed_rules.sort(key=by_sequence_length)
     family_tree: RuleFamilyTrie = RuleFamilyTrie(compiled_rule=None, children={})
-    return [family_tree.build_and_add_compiledrule([rc.validated_trie_code(parsed_rule.raw_line)
-                                                    for rc in parsed_rule.sequence
-                                                    ],
-                                                    parsed_rule)
+    return (
+        [family_tree.build_and_add_compiledrule(outputs,
+                                                [rc.validated_trie_code(parsed_rule.raw_line)
+                                                 for rc in parsed_rule.sequence
+                                                 ],
+                                                 parsed_rule)
             for parsed_rule in parsed_rules
-            ]
+            ],
+            outputs
+    )
 
 ###############################################################################
-def build_trie_and_outputs(compiled_rules: list[CompiledRule]) -> tuple[RuleMatchTrie, OutputTable]:
-    output_table = OutputTable()
+def build_trie_and_output_tables(
+        compiled_rules: list[CompiledRule],
+        outputs: OutputTable,
+        ) -> tuple[bytes, int, bytes, int]:
     root = RuleMatchTrie()
     compiled_rules.sort(key=lambda r: len(r.sequence_match_path), reverse=True)
     for rule in compiled_rules:
         match_payload = MatchPayload(
             backspace_count=rule.output_action.backspace_count,
             defferred_output_count=rule.output_action.defferred_output_count,
-            output_length=len(rule.output_action.output),
+            output_length=rule.output_action.output_length,
             output_func=rule.output_action.output_func or 0,
-            output_index=output_table.add_output(rule.output_action.output)
+            output_index=rule.output_action.output_index
             )
         root.add_match(sequence_match_path=rule.sequence_match_path,
                        match_payload=match_payload,
                        match_index=rule.match_index,
                        sup_match_index=rule.sup_rule.match_index if rule.sup_rule else None)
 
-    return root, output_table
+    output_bytes, output_length_max = outputs.make()
+    trie_table: list[TrieNode] = []
+    final_index = root.build_table(0, trie_table)
+
+    serialized_trie = [ e.serialize() for e in trie_table]
+    trie_bytes = b''.join(serialized_trie)
+    return trie_bytes, final_index, output_bytes, output_length_max
 
 ###############################################################################
 # class CustomJSONEncoder(json.JSONEncoder):
@@ -237,22 +255,14 @@ if __name__ == '__main__':
 
     rules_file_path_list = [user_config_path / rules_file for rules_file in config.rules_file_list]
     parsed_rules = parse_or_create_rules_files(config, rules_file_path_list)
-    compiled_rules = compile_rules(parsed_rules)
-    trie, outputs = build_trie_and_outputs(compiled_rules)
-
+    compiled_rules, outputs = compile_rules(parsed_rules)
     output_bytes, output_length_max = outputs.make()
+    trie_bytes, final_index, output_bytes, output_length_max = build_trie_and_output_tables(compiled_rules, outputs)
 
-    table: list[TrieNode] = []
-    final_index = trie.build_table(0, table)
-
-    serialized_trie = [ e.serialize() for e in table]
-    trie_bytes = b''.join(serialized_trie)
-
-    pprint(parsed_rules)
-    pprint(compiled_rules)
+    # pprint(parsed_rules)
+    # pprint(compiled_rules)
     # print(CustomJSONEncoder(indent=4, ensure_ascii=False).encode(compiled_rules))
-    print(output_bytes)
-    pprint(table)
+    # print(output_bytes)
     print(f"final_index: {final_index}")
     write_st_gen_data_h(trie_bytes, output_bytes)
 
