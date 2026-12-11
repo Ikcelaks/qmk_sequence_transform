@@ -1,45 +1,68 @@
-import ctypes
+from ctypes import CField, LittleEndianStructure, c_uint16, c_uint32, sizeof
 from dataclasses import dataclass
-from typing import Any, Callable, Iterator
+from typing import Iterator
 
-class CBitfield(ctypes.LittleEndianStructure):
+class CBitfield(LittleEndianStructure):
     _name_prefix: str
-    _ctype: type[ctypes.c_uint16 | ctypes.c_uint32]
+    _ctype: type[c_uint16 | c_uint32]
+    _full_size: int
+
+    @classmethod
+    def get_field_mask(cls, f_desc: CField) -> int:
+        def trunc(i: int) -> int:
+            # truncate ints that overflow the target ctype
+            return cls._ctype(i).value
+        return trunc((~trunc(trunc(-1) << f_desc.bit_size)) << f_desc.bit_offset)
 
     # Inspired by https://stackoverflow.com/a/26284251
     @classmethod
     def get_c_defines(cls) -> Iterator[str]:
-        def trunc(i: int) -> int:
-            # truncate ints that overflow the target ctype
-            return cls._ctype(i).value
-        shift = 0
-        bitfields = [field for field in cls._fields_ if len(field) == 3]
-        for name, _, bits in bitfields:
-            d_name = f"{cls._name_prefix}_{name}"
+        for field in cls._fields_:
+            name = field[0]
+            f_desc: CField = getattr(cls, name)
+            if not f_desc.is_bitfield:
+                continue
+            d_name = f"_{cls._name_prefix}{name}" if name.startswith('_') else f"{cls._name_prefix}_{name}"
             d_bits_name = d_name + "_BITS"
             d_shift_name = d_name + "_SHIFT"
             d_mask_name = d_name + "_MASK"
             d_test_name = "test_" + d_name.lower()
             d_get_name = "get_" + d_name.lower()
-            yield f"#define {d_bits_name} {bits}"
-            yield f"#define {d_shift_name} {shift}"
-            mask = trunc((~trunc(trunc(-1) << bits)) << shift)
-            yield f"#define {d_mask_name} 0b{mask:0{ctypes.sizeof(cls._ctype)*8}b}"
+            yield f"#define {d_bits_name} {f_desc.bit_size}"
+            yield f"#define {d_shift_name} {f_desc.bit_offset}"
+            yield f"#define {d_mask_name} 0b{cls.get_field_mask(f_desc):0{sizeof(cls._ctype)*8}b}"
             yield f"#define {d_test_name}(i) ((i) & {d_mask_name})"
             yield f"#define {d_get_name}(i) ({d_test_name}(i) >> {d_shift_name})"
             yield ""
-            shift += bits
 
-def create_cbitfield_class(class_name: str, ctype: type[ctypes.c_uint16 | ctypes.c_uint32], prefix: str, fields: list[tuple[str, int]]):
-    return type(class_name, (CBitfield,), {
+    def serialize(self) -> bytes:
+        bys = bytes(self)
+        if self._fields_[0][0] == "_is_extended" and bys[self._full_size-1] == 0:
+            setattr(self, "_is_extended", 0)
+            return bys[:self._full_size-1]
+        else:
+            setattr(self, "_is_extended", 1)
+            return bytes(self)[:self._full_size]
+
+def create_cbitfield_class(class_name: str,
+                           ctype: type[c_uint16 | c_uint32],
+                           prefix: str,
+                           fields: list[tuple[str, int]],):
+    cls = type(class_name, (CBitfield,), {
         "_name_prefix": prefix,
         "_ctype": ctype,
         "_fields_": [(name, ctype, bits) for name, bits in fields],
     })
+    last_field: CField = getattr(cls, fields[-1][0])
+    required_bits = last_field.bit_size + last_field.bit_offset
+    if last_field.byte_offset > 0:
+        raise ValueError(f"{class_name} fields require {required_bits} bits, which doesn't fit in a {ctype.__name__}")
+    cls._full_size = -(required_bits // -8) # calculate ceiling using upside-down floor
+    return cls
 
 MatchPayload = create_cbitfield_class(
     class_name='MatchPayload',
-    ctype=ctypes.c_uint32,
+    ctype=c_uint32,
     prefix="MATCH_PAYLOAD",
     fields = [
         ("backspace_count", 4),
@@ -51,16 +74,27 @@ MatchPayload = create_cbitfield_class(
 
 TrienodeHeader = create_cbitfield_class(
     class_name='TrienodeHeader',
-    ctype=ctypes.c_uint16,
+    ctype=c_uint16,
     prefix="TRIE_HEADER",
     fields = [
-        ("is_extended", 1),
+        ("_is_extended", 1),
         ("has_branch", 1),
         ("has_anchor_match", 1),
         ("sub_match_count", 13),
     ])
 
+FitsInByte = create_cbitfield_class(
+    class_name='TrienodeHeader',
+    ctype=c_uint16,
+    prefix="TRIE_HEADER",
+    fields = [
+        ("_is_extended", 1),
+        ("has_branch", 1),
+        ("has_anchor_match", 1),
+    ])
+
 trienode_header = TrienodeHeader(0b1, 0b1, 0b1, 0b1_0000_0000_0001)
+trienode_header_small = TrienodeHeader(0b1, 0b1, 0b1, 0b0_0000_0000_0001)
 match_payload = MatchPayload(0b1001, 0b1001, 0b10000001, 0b11, 0b10_0000_0000_0001)
 
 raw_bytes = bytes(match_payload)

@@ -178,12 +178,14 @@ class BranchNode:
         if self._node_index:
             self._node_index.set_index(index)
         header_size = 1
-        return index + header_size + (TRIENODE.BRANCH_SIZE * len(self.branches))
+        end_null_size = 1
+        return index + header_size + (TRIENODE.BRANCH_SIZE * len(self.branches)) + end_null_size
 
     def serialize(self) -> bytes:
         return b''.join([
             TRIENODE.HEADER_HAS_BRANCHING_BIT.to_bytes(),
-            *[bc.serialize() for bc in self.branches ]
+            *[bc.serialize() for bc in self.branches ],
+            b'\0'
         ])
 
 @dataclass
