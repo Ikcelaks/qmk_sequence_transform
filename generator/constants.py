@@ -1,10 +1,15 @@
-from typing import Literal, NewType
+from typing import Literal, NewType, Protocol
 from dataclasses import dataclass, asdict
 
 def constant(cls):
     return dataclass(frozen=True, init=False)(cls)()
 
-TrieCode = NewType('TrieCode', int)
+class TrieCode(int):
+    def build_index(self, index: int) -> int:
+        return index + 1
+    def serialize(self) -> bytes:
+        return self.to_bytes(1)
+
 OutputCode = NewType('OutputCode', int)
 OutputFunc = NewType('OutputFunc', int)
 

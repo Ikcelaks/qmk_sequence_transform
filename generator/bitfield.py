@@ -1,5 +1,4 @@
 from ctypes import CField, LittleEndianStructure, c_uint16, c_uint32, sizeof
-from dataclasses import dataclass
 from typing import Iterator
 
 class CBitfield(LittleEndianStructure):
@@ -35,6 +34,10 @@ class CBitfield(LittleEndianStructure):
             yield f"#define {d_get_name}(i) ({d_test_name}(i) >> {d_shift_name})"
             yield ""
 
+    def __repr__(self) -> str:
+        fields = [f"{f[0]}={getattr(self, f[0])}" for f in self._fields_]
+        return f'{self.__class__.__name__}({', '.join(fields)})'
+
     def serialize(self) -> bytes:
         bys = bytes(self)
         if self._fields_[0][0] == "_is_extended" and bys[self._full_size-1] == 0:
@@ -44,10 +47,14 @@ class CBitfield(LittleEndianStructure):
             setattr(self, "_is_extended", 1)
             return bytes(self)[:self._full_size]
 
+    def build_index(self, index: int) -> int:
+        return index + len(self.serialize())
+
 def create_cbitfield_class(class_name: str,
                            ctype: type[c_uint16 | c_uint32],
                            prefix: str,
-                           fields: list[tuple[str, int]],):
+                           fields: list[tuple[str, int]],
+                           ) -> type[CBitfield]:
     cls = type(class_name, (CBitfield,), {
         "_name_prefix": prefix,
         "_ctype": ctype,
@@ -60,47 +67,47 @@ def create_cbitfield_class(class_name: str,
     cls._full_size = -(required_bits // -8) # calculate ceiling using upside-down floor
     return cls
 
-MatchPayload = create_cbitfield_class(
-    class_name='MatchPayload',
-    ctype=c_uint32,
-    prefix="MATCH_PAYLOAD",
-    fields = [
-        ("backspace_count", 4),
-        ("deferred_count", 4),
-        ("output_length", 8),
-        ("output_func", 2),
-        ("output_index", 14),
-    ])
+# MatchPayload = create_cbitfield_class(
+#     class_name='MatchPayload',
+#     ctype=c_uint32,
+#     prefix="MATCH_PAYLOAD",
+#     fields = [
+#         ("backspace_count", 4),
+#         ("deferred_count", 4),
+#         ("output_length", 8),
+#         ("output_func", 2),
+#         ("output_index", 14),
+#     ])
 
-TrienodeHeader = create_cbitfield_class(
-    class_name='TrienodeHeader',
-    ctype=c_uint16,
-    prefix="TRIE_HEADER",
-    fields = [
-        ("_is_extended", 1),
-        ("has_branch", 1),
-        ("has_anchor_match", 1),
-        ("sub_match_count", 13),
-    ])
+# TrienodeHeader = create_cbitfield_class(
+#     class_name='TrienodeHeader',
+#     ctype=c_uint16,
+#     prefix="TRIE_HEADER",
+#     fields = [
+#         ("_is_extended", 1),
+#         ("has_branch", 1),
+#         ("has_anchor_match", 1),
+#         ("sub_match_count", 13),
+#     ])
 
-FitsInByte = create_cbitfield_class(
-    class_name='TrienodeHeader',
-    ctype=c_uint16,
-    prefix="TRIE_HEADER",
-    fields = [
-        ("_is_extended", 1),
-        ("has_branch", 1),
-        ("has_anchor_match", 1),
-    ])
+# FitsInByte = create_cbitfield_class(
+#     class_name='TrienodeHeader',
+#     ctype=c_uint16,
+#     prefix="TRIE_HEADER",
+#     fields = [
+#         ("_is_extended", 1),
+#         ("has_branch", 1),
+#         ("has_anchor_match", 1),
+#     ])
 
-trienode_header = TrienodeHeader(0b1, 0b1, 0b1, 0b1_0000_0000_0001)
-trienode_header_small = TrienodeHeader(0b1, 0b1, 0b1, 0b0_0000_0000_0001)
-match_payload = MatchPayload(0b1001, 0b1001, 0b10000001, 0b11, 0b10_0000_0000_0001)
+# trienode_header = TrienodeHeader(0b1, 0b1, 0b1, 0b1_0000_0000_0001)
+# trienode_header_small = TrienodeHeader(0b1, 0b1, 0b1, 0b0_0000_0000_0001)
+# match_payload = MatchPayload(0b1001, 0b1001, 0b10000001, 0b11, 0b10_0000_0000_0001)
 
-raw_bytes = bytes(match_payload)
+# raw_bytes = bytes(match_payload)
 
-def print_bits(bs: bytes):
-    print(" ".join(f"{byte:08b}" for byte in bs))
+# def print_bits(bs: bytes):
+#     print(" ".join(f"{byte:08b}" for byte in bs))
 
-def third(f): f[2]
+# def third(f): f[2]
 

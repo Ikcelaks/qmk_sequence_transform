@@ -29,10 +29,8 @@ templates in the specified path.
 
 from argparse import ArgumentParser
 from dataclasses import dataclass
-from datetime import date, datetime
 import json
 from pprint import pprint
-import textwrap
 from logging import config
 from pathlib import Path
 from typing import Self
@@ -162,7 +160,7 @@ def build_trie_and_output_tables(
             defferred_output_count=rule.output_action.defferred_output_count,
             output_length=rule.output_action.output_length,
             output_func=rule.output_action.output_func or 0,
-            output_index=rule.output_action.output_index
+            output_index=rule.output_action.output_index.get_index()
             )
         root.add_match(sequence_match_path=rule.sequence_match_path,
                        match_payload=match_payload,

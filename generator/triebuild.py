@@ -1,7 +1,10 @@
+from abc import ABC, abstractmethod
+from ctypes import c_uint16, c_uint32
 from dataclasses import dataclass, field
-from typing import Protocol, Self
+from typing import TYPE_CHECKING, Protocol, Self, override
 
 from constants import OUTPUT_INDEX_BIT_COUNT, TRIE_INDEX_BIT_COUNT, TRIENODE, UINT16_MAX, TrieCode
+from bitfield import CBitfield, create_cbitfield_class
 
 class Uint16Index:
     _index: int | None = None
@@ -14,11 +17,6 @@ class Uint16Index:
         self._index = index
         self.validate()
 
-    def serialize(self) -> tuple[int,int]:
-        if self._index is None:
-            raise ValueError(f"Can't serialize empty {self.__class__}")
-        return divmod(self._index, 0x100)
-
     def __repr__(self) -> str:
         return f'{self.__class__.__name__}({self._index})'
 
@@ -27,33 +25,86 @@ class TrieIndex(Uint16Index):
         if self._index and self._index >= (1 << TRIE_INDEX_BIT_COUNT):
             raise ValueError(f"TrieIndex '{self._index}' exceeds maximum value ({(1 << TRIE_INDEX_BIT_COUNT)-1}).")
 
+    def build_index(self, index) -> int:
+        return index + TRIENODE.TRIE_INDEX_SIZE
+
+    def serialize(self) -> bytes:
+        if self._index is None:
+            raise ValueError(f"Can't serialize empty {self.__class__}")
+        return self._index.to_bytes(TRIENODE.TRIE_INDEX_SIZE, 'little')
+
 class OutputIndex(Uint16Index):
     def validate(self) -> None:
         if self._index and self._index >= (1 << OUTPUT_INDEX_BIT_COUNT):
             raise ValueError(f"OutputIndex '{self._index}' exceeds maximum value ({(1 << OUTPUT_INDEX_BIT_COUNT)-1}).")
 
-@dataclass
-class MatchPayload:
-    backspace_count: int
-    defferred_output_count: int
-    output_length: int
-    output_func: int
-    output_index: OutputIndex
+    def get_index(self) -> int:
+        if self._index is None:
+            raise ValueError(f"Can't serialize empty {self.__class__}")
+        return self._index
+
+class TrieNode(Protocol):
+    def build_index(self, index: int) -> int:
+        ...
 
     def serialize(self) -> bytes:
-        assert 0 <= self.backspace_count < 16
-        assert 0 <= self.defferred_output_count < 16
-        assert 0 <= self.output_length < 256
-        assert 0 <= self.output_func < 4
-        output_index_byte_1, output_index_byte_2 = self.output_index.serialize()
-        return bytes([
-            self.backspace_count << 4 | self.defferred_output_count,
-            self.output_length,
-            output_index_byte_1 | self.output_func << 6,
-            output_index_byte_2
+        ...
+
+def build_indexes(nodes: list[TrieNode], index: int) -> int:
+    for n in nodes:
+        index = n.build_index(index)
+    return index
+
+def serialize_trienodes(nodes: list[TrieNode]) -> bytes:
+    return b''.join(map(lambda n: n.serialize(), nodes))
+
+if TYPE_CHECKING:
+    class TrienodeHeader(CBitfield):
+        ...
+else:
+    TrienodeHeader = create_cbitfield_class(
+        class_name='TrienodeHeader',
+        ctype=c_uint16,
+        prefix="TRIE_HEADER",
+        fields = [
+            ("_is_extended", 1),
+            ("has_branch", 1),
+            ("has_anchor_match", 1),
+            ("sub_match_count", 13),
         ])
 
-class MatchPayloadIndexed:
+if TYPE_CHECKING:
+    class MatchPayload(CBitfield):
+        ...
+else:
+    MatchPayload = create_cbitfield_class(
+        class_name='MatchPayload',
+        ctype=c_uint32,
+        prefix="MATCH_PAYLOAD",
+        fields = [
+            ("backspace_count", 4),
+            ("deferred_count", 4),
+            ("output_length", 8),
+            ("output_func", 2),
+            ("output_index", 14),
+        ])
+
+class ContainerTrieNode(ABC):
+    @abstractmethod
+    def list_subnodes(self) -> list[TrieNode]:
+        ...
+
+    def set_index(self, index: int) -> None:
+        pass
+
+    def build_index(self, index: int) -> int:
+        self.set_index(index)
+        return build_indexes(self.list_subnodes(), index)
+
+    def serialize(self) -> bytes:
+        return serialize_trienodes(self.list_subnodes())
+
+class MatchPayloadIndexed(ContainerTrieNode):
     match_payload: MatchPayload
     _match_index: TrieIndex
 
@@ -64,14 +115,15 @@ class MatchPayloadIndexed:
     def __repr__(self) -> str:
         return f'{self.__class__.__name__}({self._match_index.__repr__()}, {self.match_payload.__repr__()})'
 
-    def build_index(self, index: int) -> int:
+    @override
+    def set_index(self, index: int) -> None:
         self._match_index.set_index(index)
-        return index + TRIENODE.MATCH_PAYLOAD_SIZE
 
-    def serialize(self) -> bytes:
-        return self.match_payload.serialize()
+    @override
+    def list_subnodes(self) -> list[TrieNode]:
+        return [self.match_payload]
 
-class SubMatchPayloadIndexed:
+class SubMatchPayloadIndexed(ContainerTrieNode):
     sup_match_index: TrieIndex
     match_payload_indexed: MatchPayloadIndexed
 
@@ -79,14 +131,12 @@ class SubMatchPayloadIndexed:
         self.sup_match_index = sup_match_index
         self.match_payload_indexed = MatchPayloadIndexed(match_index, match_payload)
 
-    def build_index(self, index: int) -> int:
-        return self.match_payload_indexed.build_index(index + TRIENODE.TRIE_INDEX_SIZE)
-
-    def serialize(self) -> bytes:
-        return bytes(self.sup_match_index.serialize()) + self.match_payload_indexed.serialize()
+    @override
+    def list_subnodes(self) -> list[TrieNode]:
+        return [self.sup_match_index, self.match_payload_indexed]
 
 @dataclass
-class MatchNode:
+class MatchNode(ContainerTrieNode):
     sub_matches: list[SubMatchPayloadIndexed]
     anchor_match_payload: MatchPayloadIndexed | None
     is_leaf: bool
@@ -120,53 +170,42 @@ class MatchNode:
             assert not self.anchor_match_payload
             self.anchor_match_payload = MatchPayloadIndexed(match_index, match_payload)
 
-    def build_index(self, index: int) -> int:
-        self._node_index.set_index(index)
-        sub_matches_count = len(self.sub_matches)
-        header_size = 2 if sub_matches_count > TRIENODE.HEADER_SUB_MATCH_COUNT_LOW_MASK else 1
-        next_index = index + header_size
-
-        for sm in self.sub_matches:
-            next_index = sm.build_index(next_index)
-
+    @override
+    def list_subnodes(self) -> list[TrieNode]:
+        header = TrienodeHeader(
+            has_branch=not self.is_leaf,
+            has_anchor_match=self.anchor_match_payload is not None,
+            sub_match_count=len(self.sub_matches)
+        )
+        sub_nodes = [header, *self.sub_matches]
         if self.anchor_match_payload:
-            next_index = self.anchor_match_payload.build_index(next_index)
+            sub_nodes.append(self.anchor_match_payload)
+        return sub_nodes
 
-        return next_index
+    @override
+    def set_index(self, index) -> None:
+        self._node_index.set_index(index)
+
+class EndNode:
+    def build_index(self, index) -> int:
+        return index + 1
 
     def serialize(self) -> bytes:
-        sub_match_count_high_byte, sub_match_count_low_byte = divmod(len(self.sub_matches), TRIENODE.HEADER_SUB_MATCH_COUNT_LOW_MASK+1)
-        if sub_match_count_high_byte > 255:
-            raise ValueError(f"Sub_match count '{len(self.sub_matches)}' exceeds ({2**(TRIENODE.HEADER_SUB_MATCH_COUNT_LOW_MASK+1)*256-1}).")
-
-        serialized_matches = [ sm.serialize() for sm in self.sub_matches ]
-
-        header_init = sub_match_count_low_byte
-        if not self.is_leaf:
-            header_init |= TRIENODE.HEADER_HAS_BRANCHING_BIT
-        if self.anchor_match_payload:
-            header_init |= TRIENODE.HEADER_HAS_ANCHOR_MATCH_BIT
-            serialized_anchor_match_payload = self.anchor_match_payload.serialize()
-            serialized_matches.append(serialized_anchor_match_payload)
-
-        header = [ header_init | TRIENODE.HEADER_IS_EXTENDED_BIT,
-                   sub_match_count_high_byte ] if sub_match_count_high_byte > 0 else [ header_init ]
-
-        return b''.join([
-            bytes(header),
-            *serialized_matches
-        ])
+        return b'\0'
 
 @dataclass
 class BranchCase:
     triecode: TrieCode
     jump_index: TrieIndex
 
+    def build_index(self, index: int) -> int:
+        return build_indexes([self.triecode, self.jump_index], index)
+
     def serialize(self) -> bytes:
-        return bytes([self.triecode]) + bytes(self.jump_index.serialize())
+        return bytes([self.triecode]) + self.jump_index.serialize()
 
 @dataclass
-class BranchNode:
+class BranchNode(ContainerTrieNode):
     branches: list[BranchCase]
     _node_index: TrieIndex | None
 
@@ -174,22 +213,17 @@ class BranchNode:
         self.branches = branch_cases
         self._node_index = node_index
 
-    def build_index(self, index: int) -> int:
+    @override
+    def list_subnodes(self) -> list[TrieNode]:
+        return [TrienodeHeader(has_branch=1), *self.branches, EndNode()]
+
+    @override
+    def set_index(self, index: int) -> None:
         if self._node_index:
             self._node_index.set_index(index)
-        header_size = 1
-        end_null_size = 1
-        return index + header_size + (TRIENODE.BRANCH_SIZE * len(self.branches)) + end_null_size
-
-    def serialize(self) -> bytes:
-        return b''.join([
-            TRIENODE.HEADER_HAS_BRANCHING_BIT.to_bytes(),
-            *[bc.serialize() for bc in self.branches ],
-            b'\0'
-        ])
 
 @dataclass
-class SinglePathNode:
+class SinglePathNode(ContainerTrieNode):
     path: list[TrieCode]
     _node_index: TrieIndex | None
 
@@ -197,25 +231,14 @@ class SinglePathNode:
         self.path = path
         self._node_index = node_index
 
-    def build_index(self, index: int) -> int:
+    @override
+    def list_subnodes(self) -> list[TrieNode]:
+        return [TrienodeHeader(), *self.path, EndNode()]
+
+    @override
+    def set_index(self, index: int) -> None:
         if self._node_index:
             self._node_index.set_index(index)
-        header_size = 1
-        return index + header_size + len(self.path) + 1
-
-    def serialize(self) -> bytes:
-        return bytes([
-            0,
-            *self.path,
-            0
-        ])
-
-class TrieNode(Protocol):
-    def build_index(self, index: int) -> int:
-        ...
-
-    def serialize(self) -> bytes:
-        ...
 
 @dataclass
 class RuleMatchTrie:
