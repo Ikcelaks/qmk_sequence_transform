@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Self
 
 import hjson
-from constants import (
+from .constants import (
     TRIECODE_TRANSFORM_SEQ_REFERENCE_START,
     OUTPUTFUNC_MAX,
     RULECODE_DEFAULT_ALIASES,

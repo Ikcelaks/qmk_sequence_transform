@@ -3,7 +3,7 @@ import sys
 import textwrap
 from typing import Iterator, TextIO
 
-from constants import TRIENODE
+from .constants import TRIENODE
 from dataclasses import asdict
 
 GENERATED_HEADER_COMMENT = f'''\

@@ -1,10 +1,10 @@
 from abc import ABC, abstractmethod
 from ctypes import c_uint16, c_uint32
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol, Self, override
+from typing import TYPE_CHECKING, Iterator, Protocol, Self, override
 
-from constants import OUTPUT_INDEX_BIT_COUNT, TRIE_INDEX_BIT_COUNT, TRIENODE, UINT16_MAX, TrieCode
-from bitfield import CBitfield, create_cbitfield_class
+from .constants import OUTPUT_INDEX_BIT_COUNT, TRIE_INDEX_BIT_COUNT, TRIENODE, UINT16_MAX, TrieCode
+from .bitfield import CBitfield, create_cbitfield_class
 
 class Uint16Index:
     _index: int | None = None
@@ -21,6 +21,10 @@ class Uint16Index:
         return f'{self.__class__.__name__}({self._index})'
 
 class TrieIndex(Uint16Index):
+    @classmethod
+    def create_c_defines(cls) -> Iterator[str]:
+        yield f"#define skip_trie_index(o) (((o)++)++)"
+
     def validate(self) -> None:
         if self._index and self._index >= (1 << TRIE_INDEX_BIT_COUNT):
             raise ValueError(f"TrieIndex '{self._index}' exceeds maximum value ({(1 << TRIE_INDEX_BIT_COUNT)-1}).")
@@ -65,7 +69,7 @@ else:
     TrienodeHeader = create_cbitfield_class(
         class_name='TrienodeHeader',
         ctype=c_uint16,
-        prefix="TRIE_HEADER",
+        prefix="TRIENODE_HEADER",
         fields = [
             ("_is_extended", 1),
             ("has_branch", 1),

@@ -33,6 +33,15 @@ class TRIENODE:
     TRIECODE_SIZE: int = 1
     BRANCH_SIZE: int = TRIECODE_SIZE + TRIE_INDEX_SIZE
 
+@constant
+class C_CODE:
+    TRIE_DATA_NAME: str = "trie_data"
+    OUTPUT_DATA_NAME: str = "output_data"
+    TRIENODE_HEADER_TYPE_NAME: str = "trienode_header_t"
+    MATCH_PAYLOAD_TYPE_NAME: str = "match_payload_t"
+    TRIE_DATA_VAR_NAME: str = "trie"
+    TRIE_OFFSET_VAR_NAME: str = "offset"
+    TRIE_OFFSET_TYPE_NAME: str = "trie_offset_t"
 
 SEQUENCE_TOKEN_COUNT = 5
 SEQUENCE_TOKEN_NAMES = [f'ST_{i}' for i in range(SEQUENCE_TOKEN_COUNT)]

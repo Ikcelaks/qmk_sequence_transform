@@ -1,6 +1,21 @@
 from ctypes import CField, LittleEndianStructure, c_uint16, c_uint32, sizeof
 from typing import Iterator
 
+from .constants import C_CODE
+
+def create_c_typedef_and_load_function(name: str, ttype: str, full_byte_count: int, extended_bit_test: str | None = None) -> Iterator[str]:
+    yield f"typedef {ttype} {name}_t\n"
+    yield f"static inline {name}_t load_{name}(const uint8_t * const {C_CODE.TRIE_DATA_VAR_NAME}, {C_CODE.TRIE_OFFSET_TYPE_NAME} *{C_CODE.TRIE_OFFSET_VAR_NAME})"
+    yield "{"
+    yield f"    {name}_t ret = ({name}_t)TDATA({C_CODE.TRIE_DATA_VAR_NAME}, (*{C_CODE.TRIE_OFFSET_VAR_NAME})++);"
+    reg_byte_count = full_byte_count - 1 if extended_bit_test else full_byte_count
+    for i in range(1, reg_byte_count):
+        yield f"    ret |= ({name}_t)TDATA({C_CODE.TRIE_DATA_VAR_NAME}, (*{C_CODE.TRIE_OFFSET_VAR_NAME})++) << {i*8};"
+    if extended_bit_test:
+        yield f"    if ({extended_bit_test}(ret)) {{ ret |= ({name}_t)TDATA({C_CODE.TRIE_DATA_VAR_NAME}, (*{C_CODE.TRIE_OFFSET_VAR_NAME})++) << {(full_byte_count-1)*8}; }}"
+    yield "    return ret;"
+    yield "}"
+
 class CBitfield(LittleEndianStructure):
     _name_prefix: str
     _ctype: type[c_uint16 | c_uint32]
@@ -15,24 +30,34 @@ class CBitfield(LittleEndianStructure):
 
     # Inspired by https://stackoverflow.com/a/26284251
     @classmethod
-    def get_c_defines(cls) -> Iterator[str]:
+    def create_c_defines(cls) -> Iterator[str]:
         for field in cls._fields_:
             name = field[0]
             f_desc: CField = getattr(cls, name)
             if not f_desc.is_bitfield:
                 continue
-            d_name = f"_{cls._name_prefix}{name}" if name.startswith('_') else f"{cls._name_prefix}_{name}"
+            if name.startswith('_'):
+                p = '_'
+                name = name[1:]
+            else:
+                p = ''
+            d_name = f"{cls._name_prefix}_{name}"
             d_bits_name = d_name + "_BITS"
             d_shift_name = d_name + "_SHIFT"
             d_mask_name = d_name + "_MASK"
             d_test_name = "test_" + d_name.lower()
             d_get_name = "get_" + d_name.lower()
-            yield f"#define {d_bits_name} {f_desc.bit_size}"
-            yield f"#define {d_shift_name} {f_desc.bit_offset}"
-            yield f"#define {d_mask_name} 0b{cls.get_field_mask(f_desc):0{sizeof(cls._ctype)*8}b}"
-            yield f"#define {d_test_name}(i) ((i) & {d_mask_name})"
-            yield f"#define {d_get_name}(i) ({d_test_name}(i) >> {d_shift_name})"
+            yield f"#define {p}{d_bits_name} {f_desc.bit_size}"
+            yield f"#define {p}{d_shift_name} {f_desc.bit_offset}"
+            yield f"#define {p}{d_mask_name} 0b{cls.get_field_mask(f_desc):0{sizeof(cls._ctype)*8}b}"
+            yield f"#define {p}{d_test_name}(i) ((i) & {d_mask_name})"
+            yield f"#define {p}{d_get_name}(i) ({d_test_name}(i) >> {d_shift_name})"
             yield ""
+        extended_bit_test_name = f"_test_{cls._name_prefix.lower()}_is_extended" if cls._fields_[0][0] == "_is_extended" else None
+        yield from create_c_typedef_and_load_function(cls._name_prefix.lower(),
+                                                      f"uint{sizeof(cls._ctype)*4}_t",
+                                                      cls._full_size,
+                                                      extended_bit_test_name)
 
     def __repr__(self) -> str:
         fields = [f"{f[0]}={getattr(self, f[0])}" for f in self._fields_]

@@ -35,10 +35,10 @@ from logging import config
 from pathlib import Path
 from typing import Self
 
-from constants import OutputCode, OutputFunc, TrieCode
-from ruleparse import ParsedRule, SequenceTransformConfig, parse_or_create_rules_files
-from triebuild import MatchPayload, OutputIndex, RuleMatchTrie, TrieIndex, TrieNode
-from gencheaders import write_st_gen_data_h
+from lib.constants import OutputCode, OutputFunc, TrieCode
+from lib.ruleparse import ParsedRule, SequenceTransformConfig, parse_or_create_rules_files
+from lib.triebuild import MatchPayload, OutputIndex, RuleMatchTrie, TrieIndex, TrieNode
+from lib.gencheaders import write_st_gen_data_h
 
 @dataclass
 class OutputAction:
