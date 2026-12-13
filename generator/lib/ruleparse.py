@@ -6,15 +6,13 @@ from typing import Self
 
 import hjson
 from .constants import (
-    TRIECODE_TRANSFORM_SEQ_REFERENCE_START,
+    TRIECODE,
     OUTPUTFUNC_MAX,
     RULECODE_DEFAULT_ALIASES,
     SEQUENCE_METACHARACTER_NAMES,
     SEQUENCE_TOKEN_NAMES,
     TRANSFORM_OUTPUT_FUNCTIONS,
     TRANSFORM_SEQUENCE_REFERENCE_NAMES,
-    TRIECODE_SEQUENCE_METACHARACTER_START,
-    TRIECODE_SEQUENCE_TOKEN_START,
     OutputCode, OutputFunc, TrieCode
 )
 
@@ -145,13 +143,13 @@ class RuleCodeMap:
         self._rule_code_map = {
             'SPACE': RealCharRuleCode('SPACE', code=ord(' ')),
             **{chr(c): RealCharRuleCode.from_ascii(c) for c in range(33, 126)},
-            **{name: SequenceRuleCode(name, sequence_code=TRIECODE_SEQUENCE_TOKEN_START + i)
+            **{name: SequenceRuleCode(name, sequence_code=TRIECODE.SEQUENCE_TOKEN_START + i)
                for i, name in enumerate(SEQUENCE_TOKEN_NAMES)
                },
-            **{name: SequenceRuleCode(name, sequence_code=TRIECODE_SEQUENCE_METACHARACTER_START + i)
+            **{name: SequenceRuleCode(name, sequence_code=TRIECODE.SEQUENCE_METACHARACTER_START + i)
                for i, name in enumerate(SEQUENCE_METACHARACTER_NAMES)
                },
-            **{name: TransformRuleCode(name, transform_code=TRIECODE_TRANSFORM_SEQ_REFERENCE_START + i)
+            **{name: TransformRuleCode(name, transform_code=TRIECODE.TRANSFORM_SEQ_REFERENCE_START + i)
                for i, name in enumerate(TRANSFORM_SEQUENCE_REFERENCE_NAMES)
                },
             **{name: OutputFuncRuleCode(name, output_func_code=code)

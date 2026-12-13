@@ -29,6 +29,7 @@ templates in the specified path.
 
 from argparse import ArgumentParser
 from dataclasses import dataclass
+from functools import reduce
 import json
 from pprint import pprint
 from logging import config
@@ -38,7 +39,7 @@ from typing import Self
 from lib.constants import OutputCode, OutputFunc, TrieCode
 from lib.ruleparse import ParsedRule, SequenceTransformConfig, parse_or_create_rules_files
 from lib.triebuild import MatchPayload, OutputIndex, RuleMatchTrie, TrieIndex, TrieNode
-from lib.gencheaders import write_st_gen_data_h
+from lib.gencheaders import RuleMetaData, write_st_gen_data_h, write_st_gen_rulemetadata_h
 
 @dataclass
 class OutputAction:
@@ -75,10 +76,10 @@ class CompiledRule:
     match_index: TrieIndex
 
     def update_deferred_output_count(self, new_count: int) -> None:
-        if new_count < self.output_action.defferred_output_count:
+        if new_count > self.output_action.defferred_output_count:
             self.output_action.defferred_output_count = new_count
             if self.sup_rule:
-                parent_min_deffer_count = new_count - self.output_action.output_length
+                parent_min_deffer_count = new_count - self.output_action.output_length + self.output_action.backspace_count
                 self.sup_rule.update_deferred_output_count(parent_min_deffer_count)
 
     @classmethod
@@ -152,6 +153,7 @@ def build_trie_and_output_tables(
         compiled_rules: list[CompiledRule],
         outputs: OutputTable,
         ) -> tuple[bytes, int, bytes, int]:
+    output_bytes, output_length_max = outputs.make()
     root = RuleMatchTrie()
     compiled_rules.sort(key=lambda r: len(r.sequence_match_path), reverse=True)
     for rule in compiled_rules:
@@ -167,7 +169,6 @@ def build_trie_and_output_tables(
                        match_index=rule.match_index,
                        sup_match_index=rule.sup_rule.match_index if rule.sup_rule else None)
 
-    output_bytes, output_length_max = outputs.make()
     trie_table: list[TrieNode] = []
     final_index = root.build_table(0, trie_table)
 
@@ -254,14 +255,24 @@ if __name__ == '__main__':
     rules_file_path_list = [user_config_path / rules_file for rules_file in config.rules_file_list]
     parsed_rules = parse_or_create_rules_files(config, rules_file_path_list)
     compiled_rules, outputs = compile_rules(parsed_rules)
-    output_bytes, output_length_max = outputs.make()
+
     trie_bytes, final_index, output_bytes, output_length_max = build_trie_and_output_tables(compiled_rules, outputs)
+
+    rule_meta_data = RuleMetaData(
+        sequence_length_max=max(map(lambda r: len(r.sequence), parsed_rules)),
+        transform_length_max=max(map(lambda r: len(r.transform), parsed_rules)),
+        output_length_max=output_length_max,
+        backspace_count_max=max(map(lambda r: r.output_action.backspace_count, compiled_rules)),
+        defferred_output_count_max=max(map(lambda r: r.output_action.defferred_output_count, compiled_rules)),
+    )
 
     # pprint(parsed_rules)
     # pprint(compiled_rules)
     # print(CustomJSONEncoder(indent=4, ensure_ascii=False).encode(compiled_rules))
     # print(output_bytes)
+
     print(f"final_index: {final_index}")
     write_st_gen_data_h(trie_bytes, output_bytes)
+    write_st_gen_rulemetadata_h(rule_meta_data)
 
-    print(f'{user_config_file} {" ".join([str(rf) for rf in config.rules_file_list])}')
+    # print(f'{user_config_file} {" ".join([str(rf) for rf in config.rules_file_list])}')
