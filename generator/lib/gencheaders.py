@@ -2,9 +2,10 @@ from datetime import date, datetime
 import sys
 import textwrap
 from typing import Iterator, TextIO
-
-from .constants import TRIENODE
 from dataclasses import asdict, dataclass
+
+from .triebuild import MatchPayload, TrieIndex, TrienodeHeader
+from .constants import TRIENODE
 
 GENERATED_HEADER_COMMENT = f'''\
 // Copyright {date.today().year} QMK
@@ -50,11 +51,22 @@ def generate_c_static_array_def(
 
 def write_st_gen_data_h(trie: bytes, outputs: bytes, stream: TextIO = sys.stdout) -> None:
     print(GENERATED_HEADER_COMMENT, file=stream)
+    print("#include <stdint.h>", file=stream)
+    print("#include <progmem.h>\n", file=stream)
     print(*generate_c_static_array_def('TRIE', trie), sep='\n', file=stream)
     print(*generate_c_static_array_def('OUTPUTS', outputs), sep='\n', file=stream)
 
 def write_st_gen_rulemetadata_h(rule_meta_data: RuleMetaData, stream: TextIO = sys.stdout) -> None:
     print(GENERATED_HEADER_COMMENT, file=stream)
-    print(*list(get_c_defines_from_dataclass(rule_meta_data)), sep='\n', file=stream)
+    print(*get_c_defines_from_dataclass(rule_meta_data), sep='\n', file=stream)
 
-trienode_defines = get_c_defines_from_dataclass(TRIENODE)
+def write_st_gen_trienode_h(stream: TextIO = sys.stdout):
+    print(GENERATED_HEADER_COMMENT, file=stream)
+    print("#include <stdint.h>", file=stream)
+    print("#include <progmem.h>\n", file=stream)
+    print("#define READ_TBYTE(t, off) (pgm_read_byte(&t[off]))", file=stream)
+    print("#define LOAD_TBYTE(t, offptr) (READ_TBYTE(t, (*(offptr))++))", file=stream)
+    print(*get_c_defines_from_dataclass(TRIENODE), sep='\n', file=stream)
+    print(*TrieIndex.create_c_defines(), sep='\n', file=stream)
+    print(*TrienodeHeader.create_c_defines(), sep='\n', file=stream)
+    print(*MatchPayload.create_c_defines(), sep='\n', file=stream)

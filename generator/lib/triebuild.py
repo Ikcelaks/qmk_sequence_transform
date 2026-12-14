@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Iterator, Protocol, Self, override
 
 from .constants import OUTPUT_INDEX_BIT_COUNT, TRIE_INDEX_BIT_COUNT, TRIENODE, UINT16_MAX, TrieCode
 from .bitfield import CBitfield, create_cbitfield_class
+from .ccodegen import create_c_typedef_and_load_function
 
 class Uint16Index:
     _index: int | None = None
@@ -23,7 +24,8 @@ class Uint16Index:
 class TrieIndex(Uint16Index):
     @classmethod
     def create_c_defines(cls) -> Iterator[str]:
-        yield f"#define skip_trie_index(o) (((o)++)++)"
+        yield f"#define skip_trie_index(o) (*(o) += {TRIENODE.TRIE_INDEX_SIZE})"
+        yield from create_c_typedef_and_load_function("trie_index", "uint16_t", 2, None)
 
     def validate(self) -> None:
         if self._index and self._index >= (1 << TRIE_INDEX_BIT_COUNT):
@@ -60,7 +62,7 @@ def build_indexes(nodes: list[TrieNode], index: int) -> int:
     return index
 
 def serialize_trienodes(nodes: list[TrieNode]) -> bytes:
-    return b''.join(map(lambda n: n.serialize(), nodes))
+    return b''.join([n.serialize() for n in nodes])
 
 if TYPE_CHECKING:
     class TrienodeHeader(CBitfield):

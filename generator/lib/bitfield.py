@@ -37,7 +37,7 @@ class CBitfield(LittleEndianStructure):
             yield f"#define {p}{d_bits_name} {f_desc.bit_size}"
             yield f"#define {p}{d_shift_name} {f_desc.bit_offset}"
             yield f"#define {p}{d_mask_name} 0b{cls.get_field_mask(f_desc):0{sizeof(cls._ctype)*8}b}"
-            yield f"#define {p}{d_test_name}(i) ((i) & {d_mask_name})"
+            yield f"#define {p}{d_test_name}(i) ((i) & {p}{d_mask_name})"
             yield f"#define {p}{d_get_name}(i) ({d_test_name}(i) >> {d_shift_name})"
             yield ""
         extended_bit_test_name = f"_test_{cls._name_prefix.lower()}_is_extended" if cls._fields_[0][0] == "_is_extended" else None

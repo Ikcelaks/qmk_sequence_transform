@@ -39,7 +39,7 @@ from typing import Self
 from lib.constants import OutputCode, OutputFunc, TrieCode
 from lib.ruleparse import ParsedRule, SequenceTransformConfig, parse_or_create_rules_files
 from lib.triebuild import MatchPayload, OutputIndex, RuleMatchTrie, TrieIndex, TrieNode
-from lib.gencheaders import RuleMetaData, write_st_gen_data_h, write_st_gen_rulemetadata_h
+from lib.gencheaders import RuleMetaData, write_st_gen_data_h, write_st_gen_rulemetadata_h, write_st_gen_trienode_h
 
 @dataclass
 class OutputAction:
@@ -230,16 +230,18 @@ def build_trie_and_output_tables(
 
 ###############################################################################
 if __name__ == '__main__':
+    THIS_FOLDER = Path(__file__).parent
+
     parser = ArgumentParser()
 
     parser.add_argument(
         "-c", "--config-path", type=Path,
         help="folder containing config and rules files", required=True
     )
+    parser.add_argument("-o", "--output-path", type=Path,
+                        default= THIS_FOLDER / "..")
 
     cli_args = parser.parse_args()
-
-    THIS_FOLDER = Path(__file__).parent
 
     default_config_file = THIS_FOLDER / "sequence_transform_config_default.json"
     user_config_path = cli_args.config_path # type: Path
@@ -271,8 +273,13 @@ if __name__ == '__main__':
     # print(CustomJSONEncoder(indent=4, ensure_ascii=False).encode(compiled_rules))
     # print(output_bytes)
 
-    print(f"final_index: {final_index}")
-    write_st_gen_data_h(trie_bytes, output_bytes)
-    write_st_gen_rulemetadata_h(rule_meta_data)
+    output_path = cli_args.output_path # type: Path
+
+    with open(file=output_path / "st_gen_data.h", mode="w", encoding="utf-8") as f:
+        write_st_gen_data_h(trie_bytes, output_bytes, stream=f)
+    with open(file=output_path / "st_gen_rulemetadata.h", mode="w", encoding="utf-8") as f:
+        write_st_gen_rulemetadata_h(rule_meta_data, stream=f)
+    with open(file=output_path / "st_gen_trienode.h", mode="w", encoding="utf-8") as f:
+        write_st_gen_trienode_h(stream=f)
 
     # print(f'{user_config_file} {" ".join([str(rf) for rf in config.rules_file_list])}')
