@@ -33,7 +33,7 @@ from dataclasses import dataclass
 import re
 import textwrap
 import json
-from typing import Any, Dict, Iterator, List, Tuple, Callable
+from typing import Any, Dict, Iterator, List, Self, Tuple, Callable
 from datetime import date, datetime
 from string import digits
 from pathlib import Path
@@ -197,7 +197,7 @@ class Transformation:
 class RuleMatch:
     rule: Rule
     path: str
-    parent: 'RuleMatch'
+    parent: Self
     offset: int
     transformation: Transformation
 
@@ -205,7 +205,7 @@ class RuleMatch:
 ###############################################################################
 def add_rules_from_file(
         rules: List[Tuple[str, str]],
-        file_name: str,
+        file_name: Path,
         symbol_map: Dict[str, int],
         separator: str,
         comment: str
@@ -254,7 +254,7 @@ def add_rules_from_file(
 
 ###############################################################################
 def parse_files(
-    file_names: List[str], symbol_map: Dict[str, int],
+    file_names: List[Path], symbol_map: Dict[str, int],
     separator: str, comment: str
 ) -> List[Tuple[str, str]]:
     rules = []
@@ -409,7 +409,7 @@ def make_sequence_trie(
 
 ###############################################################################
 def generate_matches(pattern) -> list[tuple[str, str]]:
-    valid_tokens = f"[\w{''.join(SEQ_TOKEN_SYMBOLS)}{SPACE_SYMBOL}{''.join(SEQ_METACHAR_SYMBOLS)}]"
+    valid_tokens = fr"[\w{''.join(SEQ_TOKEN_SYMBOLS)}{SPACE_SYMBOL}{''.join(SEQ_METACHAR_SYMBOLS)}]"
 
     square_brackets_group = re.findall(fr"\[({valid_tokens}+)]", pattern)
     if square_brackets_group:
@@ -441,7 +441,7 @@ def generate_matches(pattern) -> list[tuple[str, str]]:
 
 
 ###############################################################################
-def parse_tokens(tokens: List[str], parse_regex: bool) -> Iterator[Tuple[int, str, str]]:
+def parse_tokens(tokens: List[str], parse_regex: bool) -> Iterator[Tuple[str, str]]:
     full_sequence, transform = tokens
 
     if parse_regex:
@@ -453,7 +453,7 @@ def parse_tokens(tokens: List[str], parse_regex: bool) -> Iterator[Tuple[int, st
 
 ###############################################################################
 def parse_file_lines(
-    file_name: str, separator: str, comment: str
+    file_name: Path, separator: str, comment: str
 ) -> Iterator[Tuple[int, str, str]]:
     """Parses lines read from `file_name` into sequence-transform pairs."""
     with open(file_name, 'rt', encoding="utf-8") as file:
@@ -958,7 +958,8 @@ if __name__ == '__main__':
             json.dump({}, cf)
 
     try:
-        SEQ_TOKEN_SYMBOLS = list(config['sequence_token_symbols'].keys())
+        # SEQ_TOKEN_SYMBOLS = list(config['sequence_token_symbols'].keys())
+        SEQ_TOKEN_SYMBOLS = config['sequence_token_symbols']
         SPACE_SYMBOL = get_symbol_config(config, 'space_symbol')
         WORDBREAK_SYMBOL = get_symbol_config(config, 'wordbreak_symbol')
         DIGIT_SYMBOL = get_symbol_config(config, 'digit_symbol')
@@ -980,7 +981,7 @@ if __name__ == '__main__':
         raise SystemExit(f"Incorrect config! {cyan(*e.args)} key is missing.")
 
     IMPLICIT_TRANSFORM_LEADING_WORDBREAK = config.get('implicit_transform_leading_wordbreak', False)
-    SEQ_TOKEN_ASCII_CHARS = list(config['sequence_token_symbols'].values())
+    SEQ_TOKEN_ASCII_CHARS = config['sequence_token_ascii_characters']
     SEQ_METACHAR_SYMBOLS = [UPPER_ALPHA_SYMBOL, ALPHA_SYMBOL, DIGIT_SYMBOL, TERMINATING_PUNCT_SYMBOL, NONTERMINATING_PUNCT_SYMBOL, PUNCT_SYMBOL, WORDBREAK_SYMBOL, ANY_SYMBOL]
     OUTPUT_FUNC_SYMBOLS = [ONE_SHOT_SHIFT_SYMBOL]
     TRANFORM_SYMBOL_MAP = generate_transform_symbol_map()

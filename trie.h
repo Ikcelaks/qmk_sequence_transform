@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include <stdint.h>
+#include <stdbool.h>
+
 //////////////////////////////////////////////////////////////////
 // Public API
 
@@ -78,13 +81,15 @@ typedef struct
 
 bool st_trie_get_completion(const st_trie_t * const trie, st_trie_search_result_t *res);
 
+#ifdef ST_TESTER
 uint16_t st_get_trie_data_word(const st_trie_t * const trie, int index);
 uint8_t  st_get_trie_data_byte(const st_trie_t * const trie, int index);
 uint8_t  st_get_trie_completion_byte(const st_trie_t * const trie, int index);
+#endif
 
 //////////////////////////////////////////////////////////////////
 // Internal
 
 void st_get_payload_from_match_index(const st_trie_t * const trie, st_trie_payload_t *payload, uint16_t trie_match_index);
 void st_get_payload_from_code(st_trie_payload_t *payload, uint8_t code_byte1, uint8_t code_byte2, uint16_t completion_index);
-st_trie_match_type_t st_find_longest_chain(const st_trie_t * const trie, st_cursor_t *cursor, st_trie_match_t *longest_match, uint16_t offset);
+// st_trie_match_type_t st_find_longest_chain(const st_trie_t * const trie, st_cursor_t *cursor, st_trie_match_t *longest_match, uint16_t offset);

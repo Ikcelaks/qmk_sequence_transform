@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include <stdint.h>
+#include <stdbool.h>
+
 //////////////////////////////////////////////////////////////////
 // Public API
 
@@ -18,8 +21,6 @@ bool                    st_cursor_at_end(const st_cursor_t *cursor);
 bool                    st_cursor_next(st_cursor_t *cursor);
 bool                    st_cursor_next_key(st_cursor_t *cursor);
 bool                    st_cursor_convert_to_output(st_cursor_t *cursor);
-st_cursor_t             st_cursor_save(const st_cursor_t *cursor);
-void                    st_cursor_restore(st_cursor_t *cursor, const st_cursor_t *cursor_new);
 bool                    st_cursor_longer_than(const st_cursor_t *cursor, const st_cursor_t *past_pos);
 bool                    st_cursor_push_to_stack(st_cursor_t *cursor, st_key_stack_t *key_stack, int count);
-void                    st_cursor_print(st_cursor_t *cursor);
+void                    st_cursor_print(void);

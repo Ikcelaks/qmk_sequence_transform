@@ -13,6 +13,7 @@
 #include "trie.h"
 #include "cursor.h"
 
+#ifdef ST_TESTER
 //////////////////////////////////////////////////////////////////////
 uint8_t st_get_trie_data_byte(const st_trie_t * const trie, int index)
 {
@@ -37,6 +38,8 @@ uint8_t st_get_trie_completion_byte(const st_trie_t * const trie, int index)
         index, trie->completions_size);
     return pgm_read_byte(&trie->completions[index]);
 }
+#endif
+
 //////////////////////////////////////////////////////////////////
 void st_get_payload_from_match_index(const st_trie_t * const trie,
                                      st_trie_payload_t *payload,
@@ -59,7 +62,7 @@ void st_get_payload_from_code(st_trie_payload_t *payload, uint8_t code_byte1, ui
     payload->completion_index = completion_index;
 }
 //////////////////////////////////////////////////////////////////
-st_trie_node_type_t st_read_node_type(const st_trie_t * const trie, uint16_t *offset)
+static inline st_trie_node_type_t st_read_node_type(const st_trie_t * const trie, uint16_t *offset)
 {
     // node info is bit-backed into one or two bytes:
     // (M: match flag, B: branch flag, A: anchor match / multi-match flag, S: sup_rule_count)
@@ -70,7 +73,7 @@ st_trie_node_type_t st_read_node_type(const st_trie_t * const trie, uint16_t *of
     return TDATA(trie, (*offset)++);
 }
 //////////////////////////////////////////////////////////////////
-uint16_t st_read_node_sup_rule_count(const st_trie_t * const trie, st_trie_node_type_t node_type, uint16_t *offset)
+static inline uint16_t st_read_node_sup_rule_count(const st_trie_t * const trie, st_trie_node_type_t node_type, uint16_t *offset)
 {
     // node info is bit-backed into one or two bytes:
     // (M: match flag, B: branch flag, A: anchor match / multi-match flag, S: sup_rule_count)
@@ -85,22 +88,22 @@ uint16_t st_read_node_sup_rule_count(const st_trie_t * const trie, st_trie_node_
     return sup_rule_count;
 }
 //////////////////////////////////////////////////////////////////
-uint8_t st_get_node_has_match(st_trie_node_type_t node_type)
+static inline uint8_t st_get_node_has_match(const st_trie_node_type_t node_type)
 {
     return node_type & TRIE_MATCH_BIT;
 }
 //////////////////////////////////////////////////////////////////
-uint8_t st_get_node_has_branch(st_trie_node_type_t node_type)
+static inline uint8_t st_get_node_has_branch(const st_trie_node_type_t node_type)
 {
     return node_type & TRIE_BRANCH_BIT;
 }
 //////////////////////////////////////////////////////////////////
-uint8_t st_get_node_is_multi_branch(st_trie_node_type_t node_type)
+static inline uint8_t st_get_node_is_multi_branch(const st_trie_node_type_t node_type)
 {
     return node_type & TRIE_MULTI_BRANCH_BIT;
 }
 //////////////////////////////////////////////////////////////////
-uint8_t st_get_node_has_anchor_match(st_trie_node_type_t node_type)
+static inline uint8_t st_get_node_has_anchor_match(const st_trie_node_type_t node_type)
 {
     return node_type & TRIE_ANCHOR_MATCH_BIT;
 }
@@ -120,7 +123,7 @@ uint16_t st_trie_next_matching_branch_offset(const st_trie_t * const trie, uint8
     return 0;
 }
 //////////////////////////////////////////////////////////////////////
-st_trie_progress_t st_trie_match_next_single_chain(const st_trie_t * const trie, uint8_t key_triecode, uint16_t *offset)
+static inline st_trie_progress_t st_trie_match_next_single_chain(const st_trie_t * const trie, uint8_t key_triecode, uint16_t *offset)
 {
     const uint8_t triecode = TDATA(trie, (*offset)++);
     st_debug(ST_DBG_SEQ_MATCH, " SC Offset: %d; Code: %#04X; Key: %#04X\n", *offset, triecode, key_triecode);
@@ -144,6 +147,7 @@ st_trie_progress_t st_trie_match_next_single_chain(const st_trie_t * const trie,
  */
 st_trie_match_type_t st_find_longest_chain(const st_trie_t * const trie, st_cursor_t *cursor, st_trie_match_t *longest_match, uint16_t offset)
 {
+    st_debug(ST_DBG_SEQ_MATCH, "Start st_find_longest_chain: Offset %#06X\n", offset);
     st_trie_match_type_t match_type = ST_NO_MATCH;
     while (true) {
         uint8_t node_type = st_read_node_type(trie, &offset);
@@ -170,7 +174,7 @@ st_trie_match_type_t st_find_longest_chain(const st_trie_t * const trie, st_curs
                             // The match index is at offset + 2
                             // (sup-rule-byte1 sup-rule-byte2 match-byte1 match-byte2 match-byte3 match-byte4)
                             longest_match->trie_match_index = offset + 2;
-                            longest_match->seq_match_pos = st_cursor_save(cursor);
+                            longest_match->seq_match_pos = *cursor;
                             longest_match->match_type = ST_SUB_MATCH;
                             return ST_SUB_MATCH;
                         }
@@ -191,7 +195,7 @@ st_trie_match_type_t st_find_longest_chain(const st_trie_t * const trie, st_curs
                 if (st_cursor_longer_than(cursor, &longest_match->seq_match_pos)) {
                     match_type = ST_ANCHOR_MATCH;
                     longest_match->trie_match_index = offset;
-                    longest_match->seq_match_pos = st_cursor_save(cursor);
+                    longest_match->seq_match_pos = *cursor;
                     longest_match->match_type = ST_ANCHOR_MATCH;
                 }
                 offset += TRIE_MATCH_SIZE;
@@ -211,7 +215,7 @@ st_trie_match_type_t st_find_longest_chain(const st_trie_t * const trie, st_curs
                 // It is possible for a key to match multiple branches, so we recursively
                 // follow all matches
                 st_cursor_next(cursor);
-                st_cursor_t pos = st_cursor_save(cursor);
+                st_cursor_t pos = *cursor;
                 for (uint16_t child_offset; (child_offset = st_trie_next_matching_branch_offset(trie, key_triecode, &offset));) {
                     switch (st_find_longest_chain(trie, cursor, longest_match, child_offset)) {
                         case ST_SUB_MATCH:
@@ -221,7 +225,7 @@ st_trie_match_type_t st_find_longest_chain(const st_trie_t * const trie, st_curs
                             break;
                         default:;
                     }
-                    st_cursor_restore(cursor, &pos);
+                    *cursor = pos;
                 }
                 return match_type;
             }
@@ -237,6 +241,11 @@ st_trie_match_type_t st_find_longest_chain(const st_trie_t * const trie, st_curs
         st_trie_progress_t progress;
         while ((progress = st_trie_match_next_single_chain(trie, key_triecode, &offset)) == ST_CONTINUE) {
             st_cursor_next(cursor);
+            if (st_cursor_get_matched_rule(cursor) != ST_DEFAULT_KEY_ACTION) {
+                // We can no longer match a chained rule. Convert to an output cursor
+                // and continue looking for an anchor rule
+                st_cursor_convert_to_output(cursor);
+            }
             key_triecode = st_cursor_get_triecode(cursor);
         }
         if (progress == ST_FAILED) {
