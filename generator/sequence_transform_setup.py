@@ -39,7 +39,7 @@ from typing import Self
 from lib.constants import OutputCode, OutputFunc, TrieCode
 from lib.ruleparse import ParsedRule, SequenceTransformConfig, parse_or_create_rules_files
 from lib.triebuild import MatchPayload, OutputIndex, RuleMatchTrie, TrieIndex, TrieNode
-from lib.gencheaders import RuleMetaData, write_st_gen_data_h, write_st_gen_rulemetadata_h, write_st_gen_trienode_h
+from lib.gencheaders import RuleMetaData, write_st_gen_data_h, write_st_gen_rulemetadata_h, write_st_gen_triecode_h, write_st_gen_trienode_h
 
 @dataclass
 class OutputAction:
@@ -281,5 +281,7 @@ if __name__ == '__main__':
         write_st_gen_rulemetadata_h(rule_meta_data, stream=f)
     with open(file=output_path / "st_gen_trienode.h", mode="w", encoding="utf-8") as f:
         write_st_gen_trienode_h(stream=f)
+    with open(file=output_path / "st_gen_triecode.h", mode="w", encoding="utf-8") as f:
+        write_st_gen_triecode_h(stream=f)
 
     # print(f'{user_config_file} {" ".join([str(rf) for rf in config.rules_file_list])}')

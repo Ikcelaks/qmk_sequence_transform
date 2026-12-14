@@ -5,7 +5,7 @@ from typing import Iterator, TextIO
 from dataclasses import asdict, dataclass
 
 from .triebuild import MatchPayload, TrieIndex, TrienodeHeader
-from .constants import TRIENODE
+from .constants import TRIECODE, TRIENODE
 
 GENERATED_HEADER_COMMENT = f'''\
 // Copyright {date.today().year} QMK
@@ -70,3 +70,7 @@ def write_st_gen_trienode_h(stream: TextIO = sys.stdout):
     print(*TrieIndex.create_c_defines(), sep='\n', file=stream)
     print(*TrienodeHeader.create_c_defines(), sep='\n', file=stream)
     print(*MatchPayload.create_c_defines(), sep='\n', file=stream)
+
+def write_st_gen_triecode_h(stream: TextIO = sys.stdout):
+    print(GENERATED_HEADER_COMMENT, file=stream)
+    print(*get_c_defines_from_dataclass(TRIECODE), sep='\n', file=stream)
