@@ -4,21 +4,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "qmk_wrapper.h"
+#include "st_gen_trienode.h"
 #include "triecodes.h"
 #include "keybuffer.h"
 #include "key_stack.h"
-#include "trie.h"
-#include "triecodes.h"
-#include "utils.h"
+// #include "trie.h"
+// #include "utils.h"
 #include "cursor.h"
 #include "st_assert.h"
 #include <ctype.h>
+#include <stdint.h>
 
-
-static st_trie_payload_t _cached_action;
-static uint8_t           _cache_valid;
 static st_key_buffer_t * _buffer;           // input buffer this cursor traverses
-static const st_trie_t * _trie;             // trie used for traversing virtual output buffer
+static const uint8_t * _trie;             // trie used for traversing virtual output buffer
+static const uint8_t * _outputs;          // blob of triecodes containing all outputs as substrings
 //////////////////////////////////////////////////////////////////
 bool cursor_is_output(st_cursor_t *cursor)
 {
@@ -27,17 +26,17 @@ bool cursor_is_output(st_cursor_t *cursor)
 //////////////////////////////////////////////////////////////////
 bool cursor_advance_to_valid_output(st_cursor_t *cursor)
 {
-    const st_trie_payload_t *action = st_cursor_get_action(cursor);
+    match_payload_t action = st_cursor_get_action(cursor);
     if (!action) {
         return false;
     }
-    if (cursor->sub_index < action->completion_len) {
+    if (cursor->sub_index < get_match_payload_output_length(action)) {
         // current sub-index is valid; no need to advance
         return true;
     }
     // we have exceeded the length of the completion string
     // advance to the next key that contains output
-    int backspaces = action->num_backspaces;
+    int backspaces = get_match_payload_backspace_count(action);
     while (true) {
         // move to next key in buffer
         ++cursor->index;
@@ -59,11 +58,11 @@ bool cursor_advance_to_valid_output(st_cursor_t *cursor)
         }
         // Load payload of key that performed action
         action = st_cursor_get_action(cursor);
-        if (backspaces < action->completion_len) {
+        if (backspaces < get_match_payload_output_length(action)) {
             // This action contains the next output key. Find it's sub_pos and return true
             for (cursor->sub_index = 0; cursor->sub_index < backspaces; ++cursor->sub_index) {
-                const int completion_char_index = action->completion_index + action->completion_len - 1 - cursor->sub_index;
-                const uint8_t triecode = CDATA(_trie, completion_char_index);
+                const int completion_char_index = get_match_payload_output_index(action) + get_match_payload_output_length(action) - 1 - cursor->sub_index;
+                const uint8_t triecode = READ_OUTPUTCODE(_outputs, completion_char_index);
                 if (st_is_trans_seq_ref_triecode(triecode)) {
                     // This is a seq_ref, increment the seq_ref_index
                     ++cursor->seq_ref_index;
@@ -71,19 +70,20 @@ bool cursor_advance_to_valid_output(st_cursor_t *cursor)
             }
             return true;
         }
-        backspaces -= action->completion_len - action->num_backspaces;
+        backspaces -= get_match_payload_output_length(action) - get_match_payload_backspace_count(action);
     }
 }
 //////////////////////////////////////////////////////////////////
-bool st_cursor_configure(const st_trie_t * const trie, st_key_buffer_t * const buffer)
+bool st_cursor_configure(const uint8_t * const trie, const uint8_t * const outputs, st_key_buffer_t * const buffer)
 {
     _buffer = buffer;
+    _outputs = outputs;
     if (_trie != trie)
     {
         _trie = trie;
         st_key_buffer_reset(_buffer);
     }
-    return _trie && _buffer;
+    return _trie && _outputs && _buffer;
 }
 //////////////////////////////////////////////////////////////////
 bool st_cursor_init(st_cursor_t *cursor, uint8_t as_output)
@@ -94,7 +94,6 @@ bool st_cursor_init(st_cursor_t *cursor, uint8_t as_output)
         cursor->sub_index = 255;
     }
     cursor->seq_ref_index = 0;
-    _cache_valid = 255;
     if (as_output && !cursor_advance_to_valid_output(cursor)) {
         // This is crazy, but it is theoretically possible that the
         // entire buffer is full of backspaces such that no valid
@@ -122,12 +121,12 @@ uint8_t st_cursor_get_triecode(st_cursor_t *cursor)
     }
     // This is an output cursor focused on rule matching keypress
     // get the character at the sub_indax of the transform completion
-    const st_trie_payload_t *action = st_cursor_get_action(cursor);
-    const int completion_char_index_delta = action->completion_len - 1 - cursor->sub_index;
-    const int completion_char_index = action->completion_index + completion_char_index_delta;
+    const match_payload_t action = st_cursor_get_action(cursor);
+    const int completion_char_index_delta = get_match_payload_output_length(action) - 1 - cursor->sub_index;
+    const int completion_char_index = get_match_payload_output_index(action) + completion_char_index_delta;
     st_assert(completion_char_index >= 0, "Invalid completion_char_index: %d at Cursor Pos: %d, %d; %d",
                 completion_char_index, cursor->index, cursor->sub_index, _buffer->size);
-    const uint8_t triecode = CDATA(_trie, completion_char_index);
+    const uint8_t triecode = READ_OUTPUTCODE(_outputs, completion_char_index);
     if (st_is_trans_seq_ref_triecode(triecode)) {
         return st_key_buffer_get_seq_ref(_buffer, cursor->seq_ref_index);
     }
@@ -150,26 +149,16 @@ uint16_t st_cursor_get_matched_rule(st_cursor_t *cursor)
 // DO NOT USE externally when cursor is initialized to act
 // as a virtual output. Behavior is not stable in the presence
 // of `st_cursor_get_keycode` in virtual output mode
-const st_trie_payload_t *st_cursor_get_action(st_cursor_t *cursor)
+match_payload_t st_cursor_get_action(st_cursor_t *cursor)
 {
-    st_trie_payload_t *action = &_cached_action;
-    if (_cache_valid == cursor->index) {
-        return action;
-    }
     const st_key_action_t *keyaction = st_key_buffer_get(_buffer, cursor->index);
     if (!keyaction) {
-        return NULL;
+        return 0;
     }
     if (keyaction->action_taken == ST_DEFAULT_KEY_ACTION) {
-        action->completion_index = ST_DEFAULT_KEY_ACTION;
-        action->completion_len = 1;
-        action->num_backspaces = 0;
-        action->func_code = 0;
-    } else {
-        st_get_payload_from_match_index(_trie, action, keyaction->action_taken);
+        return DEFAULT_MATCH_PAYLOAD;
     }
-    _cache_valid = cursor->index;
-    return action;
+    return read_match_payload(_trie, keyaction->action_taken);
 }
 //////////////////////////////////////////////////////////////////
 uint8_t st_cursor_get_shift_of_nth(int nth)
@@ -181,10 +170,10 @@ uint8_t st_cursor_get_shift_of_nth(int nth)
             return 0;
         }
     }
-    const st_trie_payload_t *action = st_cursor_get_action(&cursor);
+    const match_payload_t action = st_cursor_get_action(&cursor);
     uint8_t key_flags = st_key_buffer_get(_buffer, cursor.index)->key_flags;
     key_flags &= ~ST_KEY_FLAG_IS_ANCHOR_MATCH;
-    if (action->completion_len > cursor.sub_index + 1) {
+    if (get_match_payload_output_length(action) > cursor.sub_index + 1) {
         key_flags &= ~ST_KEY_FLAG_IS_ONE_SHOT_SHIFT;
     }
     return key_flags;
@@ -254,10 +243,10 @@ bool st_cursor_next(st_cursor_t *cursor)
     // This is a key with an action and completion, increment the sub_index
     // and advance to the next key in the key buffer if we exceeded the completion length
     ++cursor->sub_index;
-    const st_trie_payload_t *action = st_cursor_get_action(cursor);
-    if (action->completion_len > cursor->sub_index) {
-        const int completion_char_index = action->completion_index + action->completion_len - 1 - cursor->sub_index;
-        const uint8_t triecode = CDATA(_trie, completion_char_index);
+    const match_payload_t action = st_cursor_get_action(cursor);
+    if (get_match_payload_output_length(action) > cursor->sub_index) {
+        const int completion_char_index = get_match_payload_output_index(action) + get_match_payload_output_length(action) - 1 - cursor->sub_index;
+        const uint8_t triecode = READ_OUTPUTCODE(_outputs, completion_char_index);
         if (st_is_trans_seq_ref_triecode(triecode)) {
             // This is a seq_ref, increment the seq_ref_index
             ++cursor->seq_ref_index;

@@ -1,11 +1,13 @@
+from contextlib import contextmanager
 from datetime import date, datetime
 import sys
 import textwrap
 from typing import Iterator, TextIO
 from dataclasses import asdict, dataclass
 
-from .triebuild import MatchPayload, TrieIndex, TrienodeHeader
-from .constants import TRIECODE, TRIENODE
+from .triebuild import MatchPayload, TrieIndex, TrienodeHeader, default_match_payload
+from .constants import TRIECODE
+from .ruleparse import SequenceTransformConfig
 
 GENERATED_HEADER_COMMENT = f'''\
 // Copyright {date.today().year} QMK
@@ -28,6 +30,12 @@ def get_c_defines_from_dataclass(cls) -> Iterator[str]:
     prefix = cls.__class__.__name__
     for k, v in asdict(cls).items():
         yield "#define " + f"{prefix}_{k}".upper() + f" {v}"
+
+@contextmanager
+def wrap_ifdef(var: str, stream: TextIO = sys.stdout):
+    print(f"#ifdef {var}", file=stream)
+    yield
+    print(f"#endif // {var}", file=stream)
 
 ###############################################################################
 def byte_to_hex(b: int) -> str:
@@ -61,16 +69,34 @@ def write_st_gen_rulemetadata_h(rule_meta_data: RuleMetaData, stream: TextIO = s
     print(*get_c_defines_from_dataclass(rule_meta_data), sep='\n', file=stream)
 
 def write_st_gen_trienode_h(stream: TextIO = sys.stdout):
+    default_match_payload_as_int = int.from_bytes(default_match_payload.serialize(), byteorder='little')
     print(GENERATED_HEADER_COMMENT, file=stream)
     print("#include <stdint.h>", file=stream)
     print("#include <progmem.h>\n", file=stream)
     print("#define READ_TBYTE(t, off) (pgm_read_byte(&t[off]))", file=stream)
     print("#define LOAD_TBYTE(t, offptr) (READ_TBYTE(t, (*(offptr))++))", file=stream)
-    print(*get_c_defines_from_dataclass(TRIENODE), sep='\n', file=stream)
+    print("#define READ_OUTPUTCODE(o, off) (pgm_read_byte(&o[off]))", file=stream)
+    print("#define LOAD_OUTPUTCODE(o, offptr) (READ_OUTPUTCODE(o, (*(offptr))++))", file=stream)
+    # print(*get_c_defines_from_dataclass(TRIENODE), sep='\n', file=stream)
     print(*TrieIndex.create_c_defines(), sep='\n', file=stream)
     print(*TrienodeHeader.create_c_defines(), sep='\n', file=stream)
     print(*MatchPayload.create_c_defines(), sep='\n', file=stream)
+    print(f"#define DEFAULT_MATCH_PAYLOAD 0b{default_match_payload_as_int:0{MatchPayload._full_size*8}b}", file=stream)
 
-def write_st_gen_triecode_h(stream: TextIO = sys.stdout):
+def write_st_gen_triecode_h(config: SequenceTransformConfig, stream: TextIO = sys.stdout):
     print(GENERATED_HEADER_COMMENT, file=stream)
     print(*get_c_defines_from_dataclass(TRIECODE), sep='\n', file=stream)
+    # ascii versions
+    seq_token_char_array_str = ", ".join(map(lambda c: f"'{c}'", config.sequence_token_ascii_characters))
+    print(f'static const char st_seq_token_ascii_chars[] = {{ {seq_token_char_array_str} }};', file=stream)
+    with wrap_ifdef('ST_TESTER', stream=stream):
+        # token symbols stored as utf8 strings
+        seq_sym_array_str = ", ".join(map(lambda c: f'"{c}"', config.sequence_token_symbols))
+        SEQ_METACHAR_SYMBOLS = [config.upper_alpha_symbol, config.alpha_symbol, config.digit_symbol, config.terminating_punct_symbol,
+                                config.nonterminating_punct_symbol, config.punct_symbol, config.wordbreak_symbol, config.any_symbol]
+        seq_metachar_array_str = ", ".join(map(lambda c: f'"{c}"', SEQ_METACHAR_SYMBOLS))
+        trans_seq_ref_array_str = ", ".join(map(lambda c: f'"{c}"', config.transform_sequence_reference_symbols))
+        print(f'static const char *st_seq_tokens[] = {{ {seq_sym_array_str} }};', file=stream)
+        print(f'static const char *st_seq_metachars[] = {{ {seq_metachar_array_str} }};', file=stream)
+        print(f'static const char *st_trans_seq_ref_tokens[] = {{ {trans_seq_ref_array_str} }};', file=stream)
+        print(f'static const char *st_space_token = "{config.space_symbol}";', file=stream)

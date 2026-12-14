@@ -282,6 +282,6 @@ if __name__ == '__main__':
     with open(file=output_path / "st_gen_trienode.h", mode="w", encoding="utf-8") as f:
         write_st_gen_trienode_h(stream=f)
     with open(file=output_path / "st_gen_triecode.h", mode="w", encoding="utf-8") as f:
-        write_st_gen_triecode_h(stream=f)
+        write_st_gen_triecode_h(config, stream=f)
 
     # print(f'{user_config_file} {" ".join([str(rf) for rf in config.rules_file_list])}')

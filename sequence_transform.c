@@ -13,13 +13,17 @@
 #include "st_assert.h"
 #include "triecodes.h"
 #include "sequence_transform.h"
-#include <st_gen_metadata.h>
-#include <sequence_transform_data.h>
+#include <stdint.h>
+// #include <st_gen_metadata.h>
+// #include <sequence_transform_data.h>
+#include "st_gen_data.h"
+#include "st_gen_trienode.h"
+#include "st_gen_rulemetadata.h"
 #include "utils.h"
 
-#ifndef SEQUENCE_TRANSFORM_GENERATOR_VERSION_3_2
-#  error "sequence_transform_data.h was generated with an incompatible version of the generator script"
-#endif
+// #ifndef SEQUENCE_TRANSFORM_GENERATOR_VERSION_3_2
+// #  error "sequence_transform_data.h was generated with an incompatible version of the generator script"
+// #endif
 
 #if SEQUENCE_TRANSFORM_ENHANCED_BACKSPACE
 static bool post_process_do_enhanced_backspace = false;
@@ -31,7 +35,7 @@ static uint32_t backspace_timer = 0;
 
 //////////////////////////////////////////////////////////////////
 // Key history buffer
-#define KEY_BUFFER_CAPACITY MIN(255, SEQUENCE_MAX_LENGTH + COMPLETION_MAX_LENGTH + SEQUENCE_TRANSFORM_EXTRA_BUFFER)
+#define KEY_BUFFER_CAPACITY MIN(255, RULEMETADATA_SEQUENCE_LENGTH_MAX + RULEMETADATA_OUTPUT_LENGTH_MAX + SEQUENCE_TRANSFORM_EXTRA_BUFFER)
 static st_key_action_t key_buffer_data[KEY_BUFFER_CAPACITY] = {{' ', 0, ST_DEFAULT_KEY_ACTION}};
 static uint8_t seq_ref_cache[KEY_BUFFER_CAPACITY*2] = {'\0'};
 static st_key_buffer_t key_buffer = {
@@ -65,7 +69,7 @@ void housekeeping_task_sequence_transform(void) {
 
 //////////////////////////////////////////////////////////////////
 // Trie key stack used for searches
-#define ST_STACK_SIZE MAX(SEQUENCE_MAX_LENGTH, MAX_BACKSPACES + TRANSFORM_MAX_LENGTH)
+#define ST_STACK_SIZE MAX(RULEMETADATA_SEQUENCE_LENGTH_MAX, RULEMETADATA_BACKSPACE_COUNT_MAX + RULEMETADATA_TRANSFORM_LENGTH_MAX)
 static uint8_t trie_key_stack_data[ST_STACK_SIZE] = {0};
 static st_key_stack_t trie_stack = {
     trie_key_stack_data,
@@ -75,12 +79,12 @@ static st_key_stack_t trie_stack = {
 
 //////////////////////////////////////////////////////////////////
 // Trie node and completion data
-static const st_trie_t trie = {
-    SEQUENCE_TRIE_SIZE,
-    sequence_transform_trie,
-    COMPLETIONS_SIZE,
-    sequence_transform_completions_data
-};
+// static const st_trie_t trie = {
+//     SEQUENCE_TRIE_SIZE,
+//     sequence_transform_trie,
+//     COMPLETIONS_SIZE,
+//     sequence_transform_completions_data
+// };
 
 //////////////////////////////////////////////////////////////////
 #ifdef ST_TESTER
@@ -201,10 +205,10 @@ void log_rule(const uint16_t trie_match_index) {
 #endif
 }
 //////////////////////////////////////////////////////////////////
-bool st_handle_oneshot_shift(const st_trie_payload_t *action)
+bool st_handle_oneshot_shift(const match_payload_t action)
 {
     // Check if the new last key press triggered the OSS with an output function
-    if (action && action->func_code == 1) {
+    if (action && get_match_payload_output_func(action) == 1) {
         set_oneshot_mods(MOD_LSFT);
         return true;
     }
@@ -213,14 +217,14 @@ bool st_handle_oneshot_shift(const st_trie_payload_t *action)
 //////////////////////////////////////////////////////////////////
 bool st_handle_completion(st_cursor_t *cursor, uint8_t shift_flags)
 {
-    const st_trie_payload_t *action = st_cursor_get_action(cursor);
-    const uint16_t completion_start = action->completion_index;
+    const match_payload_t action = st_cursor_get_action(cursor);
+    const uint16_t completion_start = get_match_payload_output_index(action);
     if (!action || completion_start == ST_DEFAULT_KEY_ACTION) {
         return false;
     }
-    const uint16_t completion_end = completion_start + action->completion_len;
+    const uint16_t completion_end = completion_start + get_match_payload_output_length(action);
     for (int i = completion_start; i < completion_end; ++i) {
-        uint8_t triecode = CDATA(&trie, i);
+        uint8_t triecode = READ_OUTPUTCODE(OUTPUTS, i);
         uint8_t seq_ref_index;
         if (st_get_seq_ref_index_if_valid(triecode, &seq_ref_index)) {
             triecode = st_cursor_get_seq_ascii(seq_ref_index);
@@ -239,8 +243,7 @@ bool st_handle_completion(st_cursor_t *cursor, uint8_t shift_flags)
     return true;
 }
 //////////////////////////////////////////////////////////////////////////////////////////
-void st_handle_result(const st_trie_t *trie,
-                      const st_trie_search_result_t *res) {
+void st_handle_result(const st_trie_search_result_t *res) {
     // Most recent key in the buffer triggered a match action, record it in the buffer
     st_key_action_t *current_key = st_key_buffer_get(&key_buffer, 0);
     current_key->action_taken = res->trie_match.trie_match_index;
@@ -248,21 +251,21 @@ void st_handle_result(const st_trie_t *trie,
     // Log newly added rule match
     log_rule(res->trie_match.trie_match_index);
     // Send backspaces
-    const uint8_t num_backspaces = res->trie_payload.num_backspaces;
+    const uint8_t num_backspaces = (uint8_t)get_match_payload_backspace_count(res->trie_payload);
     st_multi_tap(KC_BSPC, num_backspaces);
     // Send completion string
     st_cursor_t cursor;
     st_cursor_init(&cursor, false);
     const uint8_t replaced_shift_flags = num_backspaces ? st_cursor_get_shift_of_nth(num_backspaces) : 0;
-    if (res->trie_payload.func_code != 2) {
-        clear_oneshot_mods();
-        current_key->key_flags &= ~ST_KEY_FLAG_IS_ONE_SHOT_SHIFT;
-    }
+    // if (get_match_payload_output_func(res->trie_payload) != 2) {
+    //     clear_oneshot_mods();
+    //     current_key->key_flags &= ~ST_KEY_FLAG_IS_ONE_SHOT_SHIFT;
+    // }
     if (replaced_shift_flags & ST_KEY_FLAG_IS_ONE_SHOT_SHIFT) {
         current_key->key_flags |= ST_KEY_FLAG_IS_ONE_SHOT_SHIFT;
     }
     st_handle_completion(&cursor, current_key->key_flags);
-    st_handle_oneshot_shift(&res->trie_payload);
+    st_handle_oneshot_shift(res->trie_payload);
 }
 //////////////////////////////////////////////////////////////////////////////////////////
 #if SEQUENCE_TRANSFORM_ENHANCED_BACKSPACE
@@ -270,9 +273,9 @@ void st_handle_backspace() {
     // initialize cursor as input cursor, so that `st_cursor_get_action` is stable
     st_cursor_t cursor;
     st_cursor_init(&cursor, false);
-    const st_trie_payload_t *action = st_cursor_get_action(&cursor);
+    const match_payload_t action = st_cursor_get_action(&cursor);
     st_key_buffer_pop(&key_buffer);
-    if (action->completion_index == ST_DEFAULT_KEY_ACTION) {
+    if (get_match_payload_output_index(action) == ST_DEFAULT_KEY_ACTION) {
         // previous key-press didn't trigger a rule action. One total backspace required
         st_debug(ST_DBG_BACKSPACE, "Undoing backspace after non-matching keypress\n");
         // backspace was already sent on keydown
@@ -282,8 +285,8 @@ void st_handle_backspace() {
         return;
     }
     // Undo a rule action
-    int backspaces_needed_count = action->completion_len - 1;
-    int resend_count = action->num_backspaces;
+    int backspaces_needed_count = get_match_payload_output_length(action) - 1;
+    int resend_count = get_match_payload_backspace_count(action);
     if (backspaces_needed_count < 0) {
         // The natural backspace is unwanted. We need to resend that extra keypress
         resend_count -= backspaces_needed_count;
@@ -335,15 +338,10 @@ bool st_perform() {
             },
             ST_NO_MATCH
         },
-        {
-            0,
-            0,
-            0,
-            0
-        }
+        0
     };
-    if (st_trie_get_completion(&trie, &res)) {
-        st_handle_result(&trie, &res);
+    if (st_trie_get_completion(TRIE, &res)) {
+        st_handle_result(&res);
         return true;
     }
     return false;
@@ -451,7 +449,7 @@ bool process_sequence_transform(uint16_t keycode,
         st_key_buffer_print(&key_buffer);
     }
     // Configure Cursor for current trie and key_buffer
-    st_cursor_configure(&trie, &key_buffer);
+    st_cursor_configure(TRIE, OUTPUTS, &key_buffer);
     // Try to perform a sequence transform!
     bool st_perform_res;
     st_log_time_with_result(st_perform(), &st_perform_res);

@@ -7,14 +7,25 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include "keybuffer.h"
+#include "key_stack.h"
+#include "st_gen_trienode.h"
+
+typedef struct
+{
+    int     index;          // buffer index of cursor position
+    int     sub_index;      // Sub-position within the current buffer position (255 for seq char)
+    int     seq_ref_index;
+} st_cursor_t;
+
 //////////////////////////////////////////////////////////////////
 // Public API
 
-bool                    st_cursor_configure(const st_trie_t * const trie, st_key_buffer_t * const buffer);
+bool                    st_cursor_configure(const uint8_t * const trie, const uint8_t * const outputs, st_key_buffer_t * const buffer);
 bool                    st_cursor_init(st_cursor_t *cursor, uint8_t as_output);
 uint8_t                 st_cursor_get_triecode(st_cursor_t *cursor);
 uint16_t                st_cursor_get_matched_rule(st_cursor_t *cursor);
-const st_trie_payload_t *st_cursor_get_action(st_cursor_t *cursor);
+match_payload_t         st_cursor_get_action(st_cursor_t *cursor);
 uint8_t                 st_cursor_get_shift_of_nth(int nth);
 uint8_t                 st_cursor_get_seq_ascii(uint8_t seq_ref_index);
 bool                    st_cursor_at_end(const st_cursor_t *cursor);
