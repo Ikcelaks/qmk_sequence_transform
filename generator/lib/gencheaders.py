@@ -2,12 +2,12 @@ from contextlib import contextmanager
 from datetime import date, datetime
 import sys
 import textwrap
-from typing import Iterator, TextIO
+from typing import Iterator, Sequence, TextIO
 from dataclasses import asdict, dataclass
 
 from .triebuild import MatchPayload, TrieIndex, TrienodeHeader, default_match_payload
-from .constants import TRIECODE
-from .ruleparse import SequenceTransformConfig
+from .constants import SEQUENCE_METACHARACTER_EXAMPLES, TRIECODE, OutputCode, TrieCode
+from .ruleparse import ParsedRule, RealCharRuleCode, SequenceTransformConfig
 
 GENERATED_HEADER_COMMENT = f'''\
 // Copyright {date.today().year} QMK
@@ -36,6 +36,17 @@ def wrap_ifdef(var: str, stream: TextIO = sys.stdout):
     print(f"#ifdef {var}", file=stream)
     yield
     print(f"#endif // {var}", file=stream)
+
+###############################################################################
+def create_triecode_array_c_string(
+    codes: Sequence[TrieCode | OutputCode]
+) -> str:
+    """ returns a string filled with C definition of triecode array
+        ex: "(uint8_t[4]){ 0x1234, 0x1234, 0x1234, 0},"
+    """
+    int_str = ', '.join(map(byte_to_hex, codes)) + ', 0x00'
+    c_str = f'    (uint8_t[{len(codes)+1}]){{ {int_str} }},'
+    return c_str
 
 ###############################################################################
 def byte_to_hex(b: int) -> str:
@@ -100,3 +111,35 @@ def write_st_gen_triecode_h(config: SequenceTransformConfig, stream: TextIO = sy
         print(f'static const char *st_seq_metachars[] = {{ {seq_metachar_array_str} }};', file=stream)
         print(f'static const char *st_trans_seq_ref_tokens[] = {{ {trans_seq_ref_array_str} }};', file=stream)
         print(f'static const char *st_space_token = "{config.space_symbol}";', file=stream)
+
+def write_st_gen_test_data_h(config: SequenceTransformConfig, parsed_rules: list[ParsedRule], stream: TextIO = sys.stdout):
+    transforms = []
+    test_rule_c_sequences = []
+    test_rule_c_transforms = []
+
+    print(GENERATED_HEADER_COMMENT, file=stream)
+    print("#include <stdint.h>", file=stream)
+
+    for rule in parsed_rules:
+        # Don't add rules with transformation functions to test header for now
+        if rule.outputfunc is None:
+            sequence = [tc for rc in rule.sequence if (tc := rc.trie_code()) is not None]
+            transform_with_examples = [oc if (oc := rc.output_code()) is not None
+                                       else RealCharRuleCode.from_ascii(ord(SEQUENCE_METACHARACTER_EXAMPLES.get(rc.name, '#'))).output_code()
+                                       for rc in rule.transform]
+            c_sequence = create_triecode_array_c_string(sequence)
+            c_transform = create_triecode_array_c_string(transform_with_examples)
+            test_rule_c_sequences.append(c_sequence)
+            test_rule_c_transforms.append(c_transform)
+
+    print('\n'.join([
+        'static const uint8_t *st_test_sequences[] = {',
+        *test_rule_c_sequences,
+        '    0',
+        '};',
+        '',
+        'static const uint8_t *st_test_transforms[] = {',
+        *test_rule_c_transforms,
+        '    0',
+        '};'
+    ]), file=stream)

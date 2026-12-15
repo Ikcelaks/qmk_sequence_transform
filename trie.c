@@ -150,8 +150,12 @@ st_trie_match_type_t st_find_longest_chain(const uint8_t * const trie, st_cursor
     st_trie_match_type_t match_type = ST_NO_MATCH;
     while (true) {
         trienode_header_t node_header = load_trienode_header(trie, &offset);
+        st_debug(ST_DBG_SEQ_MATCH, "New node (%d): branch(%d) anchor(%d) sup_rule_count(%d)\n", offset,
+            get_trienode_header_has_branch(node_header), get_trienode_header_has_anchor_match(node_header),
+            get_trienode_header_sub_match_count(node_header));
 
         uint16_t match_index = st_cursor_get_matched_rule(cursor);
+        st_debug(ST_DBG_SEQ_MATCH, "Match Index(%d,%d): %d\n", cursor->index, cursor->sub_index, match_index);
         if (match_index != ST_DEFAULT_KEY_ACTION) {
             // We can no longer match a chained rule. Convert to an output cursor
             // and continue looking for an anchor rule
@@ -238,8 +242,10 @@ st_trie_match_type_t st_find_longest_chain(const uint8_t * const trie, st_cursor
             key_triecode = st_cursor_get_triecode(cursor);
         }
         if (progress == ST_FAILED) {
+            st_debug(ST_DBG_SEQ_MATCH, "SC failed\n");
             return match_type;
         }
+        st_debug(ST_DBG_SEQ_MATCH, "SC pass, continuing\n");
     }
 }
 //////////////////////////////////////////////////////////////////

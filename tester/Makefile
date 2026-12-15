@@ -40,7 +40,7 @@ CFLAGS := -Werror -Wundef \
 
 ST_GEN_OUT := $(ST_GEN_SRC_PATH)/sequence_transform_data.h \
 	$(ST_GEN_SRC_PATH)/st_gen_metadata.h \
-	$(ST_GEN_SRC_PATH)/sequence_transform_test.h
+	$(ST_GEN_SRC_PATH)/st_gen_test_data.h
 
 all: gen tester
 
