@@ -88,7 +88,8 @@ static st_key_stack_t trie_stack = {
 
 //////////////////////////////////////////////////////////////////
 #ifdef ST_TESTER
-const st_trie_t *st_get_trie(void) { return &trie; }
+const uint8_t *st_get_trie(void) { return TRIE; }
+const uint8_t *st_get_outputs(void) { return OUTPUTS; }
 st_key_buffer_t *st_get_key_buffer(void) { return &key_buffer; }
 #endif
 

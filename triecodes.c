@@ -183,7 +183,9 @@ uint8_t st_get_metachar_example_triecode(uint8_t triecode)
         case 0xA6:
             return ' ';
         case 0xA7:
-            return '%';
+            return '(';
+        default:
+            return '?';
     }
 }
 ////////////////////////////////////////////////////////////////////////////////

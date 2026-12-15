@@ -60,6 +60,9 @@ class OutputTable:
         max_output_length = len(unique_outputs[0][0]) if unique_outputs else 0
         output_bytes = bytearray()
         for output, output_index in unique_outputs:
+            if len(output) == 0:
+                output_index.set_index(-1)
+                continue
             i = output_bytes.find(output)
             if i == -1:
                 i = len(output_bytes)
@@ -114,6 +117,12 @@ class RuleFamilyTrie:
     compiled_rule: CompiledRule | None
     children: dict[TrieCode, 'RuleFamilyTrie']
 
+    def lookup(self, sequence: list[TrieCode]) -> RuleFamilyTrie | None:
+        if sequence:
+            child = self.children.get(sequence[0], None)
+            return child.lookup(sequence[1:]) if child else None
+        return self
+
     def build_and_add_compiledrule(self,
                                    outputs: OutputTable,
                                    sequence_tail: list[TrieCode],
@@ -131,7 +140,7 @@ class RuleFamilyTrie:
                                                      sup_rule=current_node.compiled_rule or sup_rule)
 
 ###############################################################################
-def compile_rules(parsed_rules: list[ParsedRule]) -> tuple[list[CompiledRule], OutputTable]:
+def compile_rules(parsed_rules: list[ParsedRule]) -> tuple[list[CompiledRule], OutputTable, RuleFamilyTrie]:
     def by_sequence_length(rule: ParsedRule) -> int:
         return len(rule.sequence)
     outputs = OutputTable()
@@ -145,7 +154,8 @@ def compile_rules(parsed_rules: list[ParsedRule]) -> tuple[list[CompiledRule], O
                                                  parsed_rule)
             for parsed_rule in parsed_rules
             ],
-            outputs
+            outputs,
+            family_tree
     )
 
 ###############################################################################
@@ -256,7 +266,7 @@ if __name__ == '__main__':
 
     rules_file_path_list = [user_config_path / rules_file for rules_file in config.rules_file_list]
     parsed_rules = parse_or_create_rules_files(config, rules_file_path_list)
-    compiled_rules, outputs = compile_rules(parsed_rules)
+    compiled_rules, outputs, family_tree = compile_rules(parsed_rules)
 
     trie_bytes, final_index, output_bytes, output_length_max = build_trie_and_output_tables(compiled_rules, outputs)
 

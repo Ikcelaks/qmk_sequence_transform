@@ -201,7 +201,7 @@ class EndNode:
     def serialize(self) -> bytes:
         return b'\0'
 
-@dataclass
+@dataclass(order=True)
 class BranchCase:
     triecode: TrieCode
     jump_index: TrieIndex
@@ -223,7 +223,7 @@ class BranchNode(ContainerTrieNode):
 
     @override
     def list_subnodes(self) -> list[TrieNode]:
-        return [TrienodeHeader(has_branch=1), *self.branches, EndNode()]
+        return [TrienodeHeader(has_branch=1), *sorted(self.branches), EndNode()]
 
     @override
     def set_index(self, index: int) -> None:

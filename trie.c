@@ -15,30 +15,31 @@
 #include "trie.h"
 
 #ifdef ST_TESTER
+#include "st_gen_data.h"
 //////////////////////////////////////////////////////////////////////
 uint8_t st_get_trie_data_byte(const uint8_t * const trie, int index)
 {
-    st_assert(0 <= index && index < trie->data_size,
+    st_assert(0 <= index && index < TRIE_SIZE,
         "Tried reading outside trie data! index: %d, size: %d",
-        index, trie->data_size);
+        index, TRIE_SIZE);
     return pgm_read_byte(&trie[index]);
 }
 //////////////////////////////////////////////////////////////////////
 uint16_t st_get_trie_data_word(const uint8_t * const trie, int index)
 {
-    st_assert(0 <= index && index + 1 < trie->data_size,
+    st_assert(0 <= index && index + 1 < TRIE_SIZE,
         "Tried reading outside trie data! index: %d, size: %d",
-        index, trie->data_size);
-    return (pgm_read_byte(&trie[index]) << 8) + pgm_read_byte(&trie->data[index + 1]);
+        index, TRIE_SIZE);
+    return (pgm_read_byte(&trie[index]) << 8) + pgm_read_byte(&trie[index + 1]);
 }
-//////////////////////////////////////////////////////////////////////
-// uint8_t st_get_trie_completion_byte(const uint8_t * const trie, int index)
-// {
-//     st_assert(0 <= index && index < trie->completions_size,
-//         "Tried reading outside completion data! index: %d, size: %d",
-//         index, trie->completions_size);
-//     return pgm_read_byte(&trie->completions[index]);
-// }
+////////////////////////////////////////////////////////////////////
+uint8_t st_get_trie_completion_byte(const uint8_t * const outputs, int index)
+{
+    st_assert(0 <= index && index < OUTPUTS_SIZE,
+        "Tried reading outside completion data! index: %d, size: %d",
+        index, OUTPUTS_SIZE);
+    return pgm_read_byte(&outputs[index]);
+}
 #endif
 
 // //////////////////////////////////////////////////////////////////
@@ -253,9 +254,9 @@ bool st_trie_get_completion(const uint8_t * const trie, st_trie_search_result_t 
     }
     res->trie_payload = read_match_payload(trie, res->trie_match.trie_match_index);
     st_debug(ST_DBG_SEQ_MATCH, "completion search res: index: %d, len: %d, bspaces: %d, func: %d\n",
-        res->trie_payload.completion_index,
-        res->trie_payload.completion_len,
-        res->trie_payload.num_backspaces,
-        res->trie_payload.func_code);
+        get_match_payload_output_index(res->trie_payload),
+        get_match_payload_output_length(res->trie_payload),
+        get_match_payload_backspace_count(res->trie_payload),
+        get_match_payload_output_func(res->trie_payload));
     return true;
 }

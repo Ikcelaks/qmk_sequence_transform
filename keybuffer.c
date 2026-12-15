@@ -3,10 +3,10 @@
 // Copyright 2024 QKekos <q.kekos.q@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
-// #include "st_defaults.h"
-// #include "qmk_wrapper.h"
+#include "st_defaults.h"
+#include "qmk_wrapper.h"
 // #include "st_debug.h"
-// #include "triecodes.h"
+#include "triecodes.h"
 #include "keybuffer.h"
 // #include "utils.h"
 

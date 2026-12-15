@@ -32,6 +32,7 @@ typedef struct {
     // null terminated triecode arrays
     const uint8_t * const   sequence;
     const uint8_t * const   transform;
+    const int rule_num;
 } st_test_rule_t;
 
 typedef struct {

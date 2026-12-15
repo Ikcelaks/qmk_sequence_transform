@@ -286,7 +286,6 @@ void st_cursor_print()
     uprintf("cursor: |");
     while (!st_cursor_at_end(&cursor)) {
         const uint8_t code = st_cursor_get_triecode(&cursor);
-        uprintf("%c", st_triecode_to_ascii(code));
         st_cursor_next(&cursor);
     }
     uprintf("| (%d)\n", _buffer->size);

@@ -12,15 +12,15 @@
 //////////////////////////////////////////////////////////////////
 // Public API
 
-// #ifdef ST_TESTER
-// #   define TDATAW(trie, L) st_get_trie_data_word(trie, L)
-// #   define TDATA(trie, L)  st_get_trie_data_byte(trie, L)
-// #   define CDATA(trie, L)  st_get_trie_completion_byte(trie, L)
-// #else
+#ifdef ST_TESTER
+#   define TDATAW(trie, L) st_get_trie_data_word(trie, L)
+#   define TDATA(trie, L)  st_get_trie_data_byte(trie, L)
+#   define CDATA(outputs, L)  st_get_trie_completion_byte(outputs, L)
+#else
 // #   define TDATAW(trie, L) ((pgm_read_byte(&trie->data[L]) << 8) + pgm_read_byte(&trie->data[L + 1]))
 // #   define TDATA(trie, L)  pgm_read_byte(&trie->data[L])
 // #   define CDATA(trie, L)  pgm_read_byte(&(trie)->completions[L])
-// #endif
+#endif
 
 // #define TRIE_MATCH_BIT              0x80
 // #define TRIE_BRANCH_BIT             0x40

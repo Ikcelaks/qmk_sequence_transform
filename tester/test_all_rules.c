@@ -69,7 +69,7 @@ int test_rule(const st_test_rule_t *rule,
     char transform_str[256] = {0};
     st_triecodes_to_utf8_str(rule->sequence, sequence_str);
     st_triecodes_transform_to_utf8_str(rule->transform, transform_str);
-    printf("[rule] %s ⇒ %s\n", sequence_str, transform_str);
+    printf("[rule:%i] %s ⇒ %s\n", rule->rule_num, sequence_str, transform_str);
     for (int i = 0; rule_tests[i].func; ++i) {
         if (!tests[i]) {
             continue;
@@ -105,7 +105,8 @@ int test_all_rules(const st_test_options_t *options)
     for (; st_test_sequences[rules]; ++rules) {
         st_test_rule_t rule = {
             st_test_sequences[rules],
-            st_test_transforms[rules]
+            st_test_transforms[rules],
+            rules
         };
         pass += test_rule(&rule,
                           tests,

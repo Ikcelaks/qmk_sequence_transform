@@ -3,7 +3,7 @@
 // Copyright 2024 QKekos <q.kekos.q@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
-// #include "qmk_wrapper.h"
+#include "qmk_wrapper.h"
 #include "triecodes.h"
 #include "key_stack.h"
 #include "utils.h"
