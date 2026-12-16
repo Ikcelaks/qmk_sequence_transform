@@ -5,6 +5,8 @@
 #pragma once
 
 // Strings used to store rule search result from callback
+#include <stdint.h>
+#include "key_stack.h"
 extern char missed_rule_seq[128];
 extern char missed_rule_transform[128];
 // Virtual output
@@ -30,8 +32,9 @@ typedef enum {
 
 typedef struct {
     // null terminated triecode arrays
-    const uint8_t * const   sequence;
-    const uint8_t * const   transform;
+    const char * const  rule;
+    const uint8_t * const   input;
+    const uint8_t * const   expected_output;
     const int rule_num;
 } st_test_rule_t;
 

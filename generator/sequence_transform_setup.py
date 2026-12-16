@@ -278,11 +278,6 @@ if __name__ == '__main__':
         defferred_output_count_max=max(map(lambda r: r.output_action.defferred_output_count, compiled_rules)),
     )
 
-    # pprint(parsed_rules)
-    # pprint(compiled_rules)
-    # print(CustomJSONEncoder(indent=4, ensure_ascii=False).encode(compiled_rules))
-    # print(output_bytes)
-
     output_path = cli_args.output_path # type: Path
 
     with open(file=output_path / "st_gen_data.h", mode="w", encoding="utf-8") as f:

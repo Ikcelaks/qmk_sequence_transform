@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from datetime import date, datetime
+import json
 import sys
 import textwrap
 from typing import Iterator, Sequence, TextIO
@@ -7,7 +8,7 @@ from dataclasses import asdict, dataclass
 
 from .triebuild import MatchPayload, TrieIndex, TrienodeHeader, default_match_payload
 from .constants import SEQUENCE_METACHARACTER_EXAMPLES, TRIECODE, OutputCode, TrieCode
-from .ruleparse import ParsedRule, RealCharRuleCode, SequenceTransformConfig
+from .ruleparse import ParsedRule, RealCharRuleCode, RuleCode, SequenceTransformConfig
 
 GENERATED_HEADER_COMMENT = f'''\
 // Copyright {date.today().year} QMK
@@ -113,32 +114,46 @@ def write_st_gen_triecode_h(config: SequenceTransformConfig, stream: TextIO = sy
         print(f'static const char *st_space_token = "{config.space_symbol}";', file=stream)
 
 def write_st_gen_test_data_h(config: SequenceTransformConfig, parsed_rules: list[ParsedRule], stream: TextIO = sys.stdout):
-    transforms = []
-    test_rule_c_sequences = []
-    test_rule_c_transforms = []
+    test_rule_c_raw_rules = []
+    test_rule_c_inputs = []
+    test_rule_c_expected_outputs = []
 
     for rule in parsed_rules:
         # Don't add rules with transformation functions to test header for now
         if rule.outputfunc is None:
-            sequence = [tc for rc in rule.sequence if (tc := rc.trie_code()) is not None]
-            transform_with_examples = [oc if (oc := rc.output_code()) is not None
-                                       else RealCharRuleCode.from_ascii(ord(SEQUENCE_METACHARACTER_EXAMPLES.get(rc.name, '#'))).output_code()
-                                       for rc in rule.transform]
-            c_sequence = create_triecode_array_c_string(sequence)
-            c_transform = create_triecode_array_c_string(transform_with_examples)
-            test_rule_c_sequences.append(c_sequence)
-            test_rule_c_transforms.append(c_transform)
+            input = [RealCharRuleCode.from_ascii(ord(mc)).trie_code() if (mc := SEQUENCE_METACHARACTER_EXAMPLES.get(rc.name)) is not None
+                     else tc if (tc := rc.trie_code()) else TrieCode(ord('#'))
+                     for rc in rule.sequence]
+            def get_referenced_input_char(rc: RuleCode) -> TrieCode | None:
+                if (oc := rc.output_code()) is None:
+                    return None
+                if TRIECODE.TRANSFORM_SEQ_REFERENCE_START <= oc < TRIECODE.TRANSFORM_SEQ_REFERENCE_START + TRIECODE.TRANSFORM_SEQUENCE_REFERENCE_COUNT:
+                    return input[TRIECODE.TRANSFORM_SEQ_REFERENCE_START - oc - 1]
+            expected_output = [rc.output_code() if isinstance(rc, RealCharRuleCode)
+                               else refc if (refc := get_referenced_input_char(rc))
+                               else RealCharRuleCode.from_ascii(ord(SEQUENCE_METACHARACTER_EXAMPLES.get(rc.name, '#'))).output_code()
+                               for rc in rule.transform]
+            c_input = create_triecode_array_c_string(input)
+            c_expected_output = create_triecode_array_c_string(expected_output)
+            test_rule_c_raw_rules.append(f"    {json.dumps(rule.raw_line, ensure_ascii=False)},")
+            test_rule_c_inputs.append(c_input)
+            test_rule_c_expected_outputs.append(c_expected_output)
 
     print(GENERATED_HEADER_COMMENT, file=stream)
     print("#include <stdint.h>", file=stream)
     print('\n'.join([
-        'static const uint8_t *st_test_sequences[] = {',
-        *test_rule_c_sequences,
+        'static const char *st_test_rules[] = {',
+        *test_rule_c_raw_rules,
         '    0',
         '};',
         '',
-        'static const uint8_t *st_test_transforms[] = {',
-        *test_rule_c_transforms,
+        'static const uint8_t *st_test_inputs[] = {',
+        *test_rule_c_inputs,
+        '    0',
+        '};',
+        '',
+        'static const uint8_t *st_test_expected_outputs[] = {',
+        *test_rule_c_expected_outputs,
         '    0',
         '};'
     ]), file=stream)

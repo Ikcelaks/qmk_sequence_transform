@@ -38,7 +38,7 @@ void get_cursor_virtual_output(st_key_stack_t *key_stack)
 void test_virtual_output(const st_test_rule_t *rule, st_test_result_t *res)
 {
     char sim_str[256] = {0}, vout_str[256] = {0};
-    sim_st_perform(rule->sequence);
+    sim_st_perform(rule->input);
     get_cursor_virtual_output(&cursor_vout);
     if (st_key_stack_cmp(&cursor_vout, &sim_output, false)) {
         st_key_stack_to_utf8(&sim_output, sim_str);

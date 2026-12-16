@@ -40,9 +40,9 @@ void sim_st_perform(const uint8_t *sequence)
 void test_perform(const st_test_rule_t *rule, st_test_result_t *res)
 {
     char out_str[256] = {0};
-    sim_st_perform(rule->sequence);
+    sim_st_perform(rule->input);
     // Check if sim output buffer matches the expected transform
-    if (st_key_stack_cmp_buf(&sim_output, rule->transform)) {
+    if (st_key_stack_cmp_buf(&sim_output, rule->expected_output)) {
         st_key_stack_to_utf8(&sim_output, out_str);
         RES_FAIL("output: %s", out_str);
     }

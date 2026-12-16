@@ -12,7 +12,7 @@
 //////////////////////////////////////////////////////////////////////
 void test_cursor(const st_test_rule_t *rule, st_test_result_t *res)
 {
-    sim_st_perform(rule->sequence);
+    sim_st_perform(rule->input);
     const uint8_t * trie = st_get_trie();
     const uint8_t * outputs = st_get_outputs();
     st_key_buffer_t * buffer = st_get_key_buffer();
