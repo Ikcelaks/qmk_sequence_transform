@@ -117,9 +117,6 @@ def write_st_gen_test_data_h(config: SequenceTransformConfig, parsed_rules: list
     test_rule_c_sequences = []
     test_rule_c_transforms = []
 
-    print(GENERATED_HEADER_COMMENT, file=stream)
-    print("#include <stdint.h>", file=stream)
-
     for rule in parsed_rules:
         # Don't add rules with transformation functions to test header for now
         if rule.outputfunc is None:
@@ -132,6 +129,8 @@ def write_st_gen_test_data_h(config: SequenceTransformConfig, parsed_rules: list
             test_rule_c_sequences.append(c_sequence)
             test_rule_c_transforms.append(c_transform)
 
+    print(GENERATED_HEADER_COMMENT, file=stream)
+    print("#include <stdint.h>", file=stream)
     print('\n'.join([
         'static const uint8_t *st_test_sequences[] = {',
         *test_rule_c_sequences,
