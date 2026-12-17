@@ -260,7 +260,7 @@ if __name__ == '__main__':
 
     if not user_config_file.is_file():
         with open(file=user_config_file, mode="a") as cf:
-            json.dump({ "rules_file_list": ["default_rules.hjson"] }, cf, ensure_ascii=False, indent=4)
+            json.dump({ "rules_file_list": ["default_rules.hjson", "default_rules_private.hjson"] }, cf, ensure_ascii=False, indent=4)
 
     config = SequenceTransformConfig.build(default_config_file, user_config_files=[user_config_file])
 
