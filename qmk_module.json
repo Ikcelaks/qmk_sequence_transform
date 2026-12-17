@@ -6,10 +6,10 @@
         "combo": true
     },
     "keycodes": [
-        { "key": "ST_MAG1" },
-        { "key": "ST_MAG2" },
-        { "key": "ST_MAG3" },
-        { "key": "ST_MAG4" },
-        { "key": "ST_MAG5" }
+        { "key": "ST_0", "aliases": ["ST_MAG1"] },
+        { "key": "ST_1", "aliases": ["ST_MAG2"] },
+        { "key": "ST_2", "aliases": ["ST_MAG3"] },
+        { "key": "ST_3", "aliases": ["ST_MAG4"] },
+        { "key": "ST_4", "aliases": ["ST_MAG5"] }
     ]
 }
