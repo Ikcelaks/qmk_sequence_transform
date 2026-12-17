@@ -124,15 +124,14 @@ def write_st_gen_test_data_h(config: SequenceTransformConfig, parsed_rules: list
             input = [RealCharRuleCode.from_ascii(ord(mc)).trie_code() if (mc := SEQUENCE_METACHARACTER_EXAMPLES.get(rc.name)) is not None
                      else tc if (tc := rc.trie_code()) else TrieCode(ord('#'))
                      for rc in rule.sequence]
-            def get_referenced_input_char(rc: RuleCode) -> TrieCode | None:
+            def get_referenced_char(rc: RuleCode) -> TrieCode | OutputCode:
                 if (oc := rc.output_code()) is None:
-                    return None
+                    return RealCharRuleCode.from_ascii(ord(SEQUENCE_METACHARACTER_EXAMPLES.get(rc.name, '#'))).output_code()
                 if TRIECODE.TRANSFORM_SEQ_REFERENCE_START <= oc < TRIECODE.TRANSFORM_SEQ_REFERENCE_START + TRIECODE.TRANSFORM_SEQUENCE_REFERENCE_COUNT:
                     return input[TRIECODE.TRANSFORM_SEQ_REFERENCE_START - oc - 1]
-            expected_output = [rc.output_code() if isinstance(rc, RealCharRuleCode)
-                               else refc if (refc := get_referenced_input_char(rc))
-                               else RealCharRuleCode.from_ascii(ord(SEQUENCE_METACHARACTER_EXAMPLES.get(rc.name, '#'))).output_code()
-                               for rc in rule.transform]
+                else:
+                    return oc
+            expected_output = [get_referenced_char(rc) for rc in rule.transform]
             c_input = create_triecode_array_c_string(input)
             c_expected_output = create_triecode_array_c_string(expected_output)
             test_rule_c_raw_rules.append(f"    {json.dumps(rule.raw_line, ensure_ascii=False)},")

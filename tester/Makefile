@@ -5,10 +5,12 @@ QMKPATH		?= $(QMK_HOME)
 ST_GEN_SRC_PATH := $(ODIR)/src
 # ST_GEN_PY	?= ../generator/sequence_transform_data.py
 ST_GEN_SETUP_PY ?= ../generator/sequence_transform_setup.py
+ST_GEN_LIB_DIR ?= ../generator/stgenerator
+ST_GEN_LIB_FILES := $(shell find $(ST_GEN_LIB_DIR) -type f)
 # ST_DICT 	?= sequence_transform_dict.txt
 ST_GEN_CONFIG_DIR	?= /workspaces/qmk_userspace/keyboards/moonlander/keymaps/ikcelaks/sequence_transform_config
 ST_GEN_CONFIG_FILES := $(shell find $(ST_GEN_CONFIG_DIR) -type f)
-ST_GEN_IN 	:= $(ST_GEN_CONFIG_DIR) $(ST_GEN_CONFIG_FILES) $(ST_GEN_SETUP_PY)
+ST_GEN_IN 	:= $(ST_GEN_CONFIG_DIR) $(ST_GEN_CONFIG_FILES) $(ST_GEN_SETUP_PY) $(ST_GEN_LIB_FILES)
 
 LIB_DIR			:= ../
 TESTER_DIR		:= ./
