@@ -2,6 +2,7 @@ from abc import ABC
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+from types import MappingProxyType
 from typing import Self
 
 import hjson
@@ -136,11 +137,7 @@ class OutputFuncRuleCode(RuleCode):
     def output_func_code(self) -> OutputFunc:
         return OutputFunc(self._output_func_code)
 
-class RuleCodeMap:
-    _rule_code_map: dict[str, RuleCode]
-
-    def __init__(self, aliases: dict[str, str] = {}):
-        self._rule_code_map = {
+canonical_rule_code_map: MappingProxyType[str, RuleCode] = MappingProxyType({
             'SPACE': RealCharRuleCode('SPACE', code=ord(' ')),
             **{chr(c): RealCharRuleCode.from_ascii(c) for c in range(33, 126)},
             **{name: SequenceRuleCode(name, sequence_code=TRIECODE.SEQUENCE_TOKEN_START + i)
@@ -155,15 +152,19 @@ class RuleCodeMap:
             **{name: OutputFuncRuleCode(name, output_func_code=code)
                for name, code in TRANSFORM_OUTPUT_FUNCTIONS.items()
                }
-        }
-        for alias_map in [RULECODE_DEFAULT_ALIASES, aliases]:
-            for alias, original in alias_map.items():
-                if original in self._rule_code_map:
-                    self._rule_code_map[alias] = self._rule_code_map[original]
+        })
+
+class RuleCodeMap:
+    _rule_code_map: MappingProxyType[str, RuleCode] = canonical_rule_code_map
+    _alias_map: dict[str, str]
+
+    def __init__(self, aliases: dict[str, str] = {}):
+        self._alias_map = RULECODE_DEFAULT_ALIASES | aliases
 
     def __getitem__(self, key: str) -> RuleCode:
-        if key in self._rule_code_map:
-            return self._rule_code_map[key]
+        canonical_key = self._alias_map.get(key, key)
+        if canonical_key in self._rule_code_map:
+            return self._rule_code_map[canonical_key]
         raise KeyError(f"RuleCode '{key}' not found in RuleCodeMap.")
 
 @dataclass(frozen=True)
@@ -234,7 +235,12 @@ def create_rules_file(file_path: Path, config: SequenceTransformConfig) -> None:
             f'  separator_str: {config.separator_str}\n',
             f'# The comment_str begins comment lines in the rules\n',
             f'  comment_str: "{config.comment_str}"\n',
-            '}\n'
+            '}\n',
+            "rules: '''\n",
+            "// This is a rules comment\n",
+            "// The rule below makes ST_MAG2 act as a repeat key\n",
+            "//∀👍 ⇒ ∀⑴\n",
+            "'''\n"
         ])
 
 ###############################################################################

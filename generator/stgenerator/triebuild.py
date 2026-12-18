@@ -3,12 +3,13 @@ from ctypes import c_uint16, c_uint32
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Iterator, Protocol, Self, override
 
-from .constants import OUTPUT_INDEX_BIT_COUNT, TRIE_INDEX_BIT_COUNT, TRIENODE, UINT16_MAX, TrieCode
+from .constants import OUTPUT_INDEX_BIT_COUNT, TRIE_INDEX_BIT_COUNT, UINT16_MAX, TrieCode
 from .bitfield import CBitfield, create_cbitfield_class
-from .ccodegen import create_c_typedef_and_load_function
+from .ccodegen import create_c_typedef_load_read_and_skip_functions
 
 class Uint16Index:
     _index: int | None = None
+    _size: int = 2
 
     def validate(self) -> None:
         if self._index is not None and ( self._index < 0 or self._index > UINT16_MAX):
@@ -24,20 +25,19 @@ class Uint16Index:
 class TrieIndex(Uint16Index):
     @classmethod
     def create_c_defines(cls) -> Iterator[str]:
-        yield f"#define skip_trie_index(o) (*(o) += {TRIENODE.TRIE_INDEX_SIZE})"
-        yield from create_c_typedef_and_load_function("trie_index", "uint16_t", 2, None)
+        yield from create_c_typedef_load_read_and_skip_functions("trie_index", "uint16_t", 2, None)
 
     def validate(self) -> None:
         if self._index and self._index >= (1 << TRIE_INDEX_BIT_COUNT):
             raise ValueError(f"TrieIndex '{self._index}' exceeds maximum value ({(1 << TRIE_INDEX_BIT_COUNT)-1}).")
 
     def build_index(self, index) -> int:
-        return index + TRIENODE.TRIE_INDEX_SIZE
+        return index + self._size
 
     def serialize(self) -> bytes:
         if self._index is None:
             raise ValueError(f"Can't serialize empty {self.__class__}")
-        return self._index.to_bytes(TRIENODE.TRIE_INDEX_SIZE, 'little')
+        return self._index.to_bytes(self._size, 'little')
 
 class OutputIndex(Uint16Index):
     def validate(self) -> None:
@@ -94,6 +94,8 @@ else:
             ("output_func", 2),
             ("output_index", 14),
         ])
+
+default_match_payload = MatchPayload(backspace_count=0, deferred_count=0, output_length=1, output_func=0, output_index=-1)
 
 class ContainerTrieNode(ABC):
     @abstractmethod
@@ -199,7 +201,7 @@ class EndNode:
     def serialize(self) -> bytes:
         return b'\0'
 
-@dataclass
+@dataclass(order=True)
 class BranchCase:
     triecode: TrieCode
     jump_index: TrieIndex
@@ -221,7 +223,7 @@ class BranchNode(ContainerTrieNode):
 
     @override
     def list_subnodes(self) -> list[TrieNode]:
-        return [TrienodeHeader(has_branch=1), *self.branches, EndNode()]
+        return [TrienodeHeader(has_branch=1), *sorted(self.branches), EndNode()]
 
     @override
     def set_index(self, index: int) -> None:

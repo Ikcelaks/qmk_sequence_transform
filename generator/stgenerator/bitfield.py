@@ -1,7 +1,7 @@
 from ctypes import CField, LittleEndianStructure, c_uint16, c_uint32, sizeof
 from typing import Iterator
 
-from .ccodegen import c_define_int, create_c_typedef_and_load_function
+from .ccodegen import c_define_int, create_c_typedef_load_read_and_skip_functions
 
 class CBitfield(LittleEndianStructure):
     _name_prefix: str
@@ -41,8 +41,8 @@ class CBitfield(LittleEndianStructure):
             yield f"#define {p}{d_get_name}(i) ({d_test_name}(i) >> {d_shift_name})"
             yield ""
         extended_bit_test_name = f"_test_{cls._name_prefix.lower()}_is_extended" if cls._fields_[0][0] == "_is_extended" else None
-        yield from create_c_typedef_and_load_function(cls._name_prefix.lower(),
-                                                      f"uint{sizeof(cls._ctype)*4}_t",
+        yield from create_c_typedef_load_read_and_skip_functions(cls._name_prefix.lower(),
+                                                      f"uint{sizeof(cls._ctype)*8}_t",
                                                       cls._full_size,
                                                       extended_bit_test_name)
 

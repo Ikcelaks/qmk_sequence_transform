@@ -3,6 +3,7 @@
 // Copyright 2024 QKekos <q.kekos.q@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
+#include <stdint.h>
 #include "st_defaults.h"
 #include "qmk_wrapper.h"
 #include "triecodes.h"
@@ -21,8 +22,9 @@ void sim_st_perform(const uint8_t *sequence)
     // we don't nec want a space at the start of the buffer
     st_key_buffer_t *buf = st_get_key_buffer();
     buf->size = 0;
-    const st_trie_t * trie = st_get_trie();
-    st_cursor_configure(trie, buf);
+    const uint8_t * trie = st_get_trie();
+    const uint8_t * outputs = st_get_outputs();
+    st_cursor_configure(trie, outputs, buf);
     for (uint8_t triecode = *sequence; triecode; triecode = *++sequence) {
         triecode = st_get_metachar_example_triecode(triecode);
         st_key_buffer_push(buf, triecode, 0);
@@ -38,9 +40,9 @@ void sim_st_perform(const uint8_t *sequence)
 void test_perform(const st_test_rule_t *rule, st_test_result_t *res)
 {
     char out_str[256] = {0};
-    sim_st_perform(rule->sequence);
+    sim_st_perform(rule->input);
     // Check if sim output buffer matches the expected transform
-    if (st_key_stack_cmp_buf(&sim_output, rule->transform)) {
+    if (st_key_stack_cmp_buf(&sim_output, rule->expected_output)) {
         st_key_stack_to_utf8(&sim_output, out_str);
         RES_FAIL("output: %s", out_str);
     }

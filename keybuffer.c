@@ -5,10 +5,10 @@
 
 #include "st_defaults.h"
 #include "qmk_wrapper.h"
-#include "st_debug.h"
+// #include "st_debug.h"
 #include "triecodes.h"
 #include "keybuffer.h"
-#include "utils.h"
+// #include "utils.h"
 
 #define TRIECODE_AT(i) st_key_buffer_get_triecode(buf, (i))
 
@@ -46,7 +46,7 @@ st_key_action_t *st_key_buffer_get(const st_key_buffer_t *buf, int index)
         index += buf->size;
     }
     if (index >= buf->size || index < 0) {
-        return NULL;
+        return 0;
     }
     int buf_index = buf->head - index;
     if (buf_index < 0) {

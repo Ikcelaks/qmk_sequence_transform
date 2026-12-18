@@ -21,10 +21,10 @@ void sim_st_enhanced_backspace(const uint8_t *triecodes)
 //////////////////////////////////////////////////////////////////////
 void test_backspace(const st_test_rule_t *rule, st_test_result_t *res)
 {
-    sim_st_perform(rule->sequence);
+    sim_st_perform(rule->input);
     // Make sure enhanced backspace handling leaves us with an empty
     // output buffer if we send one backspace for every key sent
-    sim_st_enhanced_backspace(rule->sequence);
+    sim_st_enhanced_backspace(rule->input);
     if (sim_output.size != 0) {
         RES_FAIL("left %d keys in buffer!", sim_output.size);
     }

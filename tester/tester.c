@@ -3,6 +3,7 @@
 // Copyright 2024 QKekos <q.kekos.q@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
+#include <locale.h>
 #include <stdlib.h>
 #include "st_defaults.h"
 #include "qmk_wrapper.h"
@@ -110,6 +111,7 @@ int main(int argc, char **argv)
     // Set UTF8 code page for Windows console
     SetConsoleOutputCP(CP_UTF8);
 #endif
+    setlocale(LC_ALL, "");
     st_test_options_t options;
     init_options(argc, argv, &options);
     return actions[options.action](&options);

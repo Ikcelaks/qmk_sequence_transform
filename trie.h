@@ -6,6 +6,8 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "cursor.h"
+#include "st_gen_trienode.h"
 
 //////////////////////////////////////////////////////////////////
 // Public API
@@ -13,21 +15,21 @@
 #ifdef ST_TESTER
 #   define TDATAW(trie, L) st_get_trie_data_word(trie, L)
 #   define TDATA(trie, L)  st_get_trie_data_byte(trie, L)
-#   define CDATA(trie, L)  st_get_trie_completion_byte(trie, L)
+#   define CDATA(outputs, L)  st_get_trie_completion_byte(outputs, L)
 #else
-#   define TDATAW(trie, L) ((pgm_read_byte(&trie->data[L]) << 8) + pgm_read_byte(&trie->data[L + 1]))
-#   define TDATA(trie, L)  pgm_read_byte(&trie->data[L])
-#   define CDATA(trie, L)  pgm_read_byte(&(trie)->completions[L])
+// #   define TDATAW(trie, L) ((pgm_read_byte(&trie->data[L]) << 8) + pgm_read_byte(&trie->data[L + 1]))
+// #   define TDATA(trie, L)  pgm_read_byte(&trie->data[L])
+// #   define CDATA(trie, L)  pgm_read_byte(&(trie)->completions[L])
 #endif
 
-#define TRIE_MATCH_BIT              0x80
-#define TRIE_BRANCH_BIT             0x40
-#define TRIE_MULTI_BRANCH_BIT       0x20
-#define TRIE_ANCHOR_MATCH_BIT       0x20
-#define TRIE_EXTENDED_HEADER_BIT    0x10
-#define TRIE_SUP_RULE_COUNT_MASK    0x0F
-#define TRIE_MATCH_SIZE             4
-#define TRIE_CHAINED_MATCH_SIZE     6
+// #define TRIE_MATCH_BIT              0x80
+// #define TRIE_BRANCH_BIT             0x40
+// #define TRIE_MULTI_BRANCH_BIT       0x20
+// #define TRIE_ANCHOR_MATCH_BIT       0x20
+// #define TRIE_EXTENDED_HEADER_BIT    0x10
+// #define TRIE_SUP_RULE_COUNT_MASK    0x0F
+// #define TRIE_MATCH_SIZE             4
+// #define TRIE_CHAINED_MATCH_SIZE     6
 
 typedef enum {
     ST_NO_MATCH = 0,
@@ -41,30 +43,30 @@ typedef enum {
     ST_SUCCESS = 2
 } st_trie_progress_t;
 
-typedef struct
-{
-    int completion_index;   // index to start of completion string in trie_t.completions
-    int completion_len;     // length of completion string
-    int num_backspaces;     // number of backspaces to send before the completion string
-    int func_code;          // special function code
-} st_trie_payload_t;
+// typedef struct
+// {
+//     int completion_index;   // index to start of completion string in trie_t.completions
+//     int completion_len;     // length of completion string
+//     int num_backspaces;     // number of backspaces to send before the completion string
+//     int func_code;          // special function code
+// } st_trie_payload_t;
 
 typedef uint8_t st_trie_node_type_t;
 
-typedef struct
-{
-    int     index;          // buffer index of cursor position
-    int     sub_index;      // Sub-position within the current buffer position (255 for seq char)
-    int     seq_ref_index;
-} st_cursor_t;
+// typedef struct
+// {
+//     int     index;          // buffer index of cursor position
+//     int     sub_index;      // Sub-position within the current buffer position (255 for seq char)
+//     int     seq_ref_index;
+// } st_cursor_t;
 
-typedef struct
-{
-    int            data_size;          // size in words of data buffer
-    const uint8_t  *data;              // serialized trie node data
-    int            completions_size;   // size in bytes of completions data buffer
-    const uint8_t  *completions;       // packed completions strings buffer
-} st_trie_t;
+// typedef struct
+// {
+//     int            data_size;          // size in words of data buffer
+//     const uint8_t  *data;              // serialized trie node data
+//     int            completions_size;   // size in bytes of completions data buffer
+//     const uint8_t  *completions;       // packed completions strings buffer
+// } st_trie_t;
 
 typedef struct
 {
@@ -76,20 +78,20 @@ typedef struct
 typedef struct
 {
     st_trie_match_t     trie_match;
-    st_trie_payload_t   trie_payload;
+    match_payload_t     trie_payload;
 } st_trie_search_result_t;
 
-bool st_trie_get_completion(const st_trie_t * const trie, st_trie_search_result_t *res);
+bool st_trie_get_completion(const uint8_t * const trie, st_trie_search_result_t *res);
 
 #ifdef ST_TESTER
-uint16_t st_get_trie_data_word(const st_trie_t * const trie, int index);
-uint8_t  st_get_trie_data_byte(const st_trie_t * const trie, int index);
-uint8_t  st_get_trie_completion_byte(const st_trie_t * const trie, int index);
+uint16_t st_get_trie_data_word(const uint8_t * const trie, int index);
+uint8_t  st_get_trie_data_byte(const uint8_t * const trie, int index);
+uint8_t  st_get_trie_completion_byte(const uint8_t * const trie, int index);
 #endif
 
 //////////////////////////////////////////////////////////////////
 // Internal
 
-void st_get_payload_from_match_index(const st_trie_t * const trie, st_trie_payload_t *payload, uint16_t trie_match_index);
-void st_get_payload_from_code(st_trie_payload_t *payload, uint8_t code_byte1, uint8_t code_byte2, uint16_t completion_index);
-// st_trie_match_type_t st_find_longest_chain(const st_trie_t * const trie, st_cursor_t *cursor, st_trie_match_t *longest_match, uint16_t offset);
+// void st_get_payload_from_match_index(const uint8_t * const trie, st_trie_payload_t *payload, uint16_t trie_match_index);
+// void st_get_payload_from_code(st_trie_payload_t *payload, uint8_t code_byte1, uint8_t code_byte2, uint16_t completion_index);
+// st_trie_match_type_t st_find_longest_chain(const uint8_t * const trie, st_cursor_t *cursor, st_trie_match_t *longest_match, uint16_t offset);

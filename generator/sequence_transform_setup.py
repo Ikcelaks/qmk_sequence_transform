@@ -36,10 +36,10 @@ from logging import config
 from pathlib import Path
 from typing import Self
 
-from lib.constants import OutputCode, OutputFunc, TrieCode
-from lib.ruleparse import ParsedRule, SequenceTransformConfig, parse_or_create_rules_files
-from lib.triebuild import MatchPayload, OutputIndex, RuleMatchTrie, TrieIndex, TrieNode
-from lib.gencheaders import RuleMetaData, write_st_gen_data_h, write_st_gen_rulemetadata_h, write_st_gen_triecode_h, write_st_gen_trienode_h
+from stgenerator.constants import OutputCode, OutputFunc, TrieCode
+from stgenerator.ruleparse import ParsedRule, SequenceTransformConfig, parse_or_create_rules_files
+from stgenerator.triebuild import MatchPayload, OutputIndex, RuleMatchTrie, TrieIndex, TrieNode
+from stgenerator.gencheaders import RuleMetaData, write_st_gen_data_h, write_st_gen_rulemetadata_h, write_st_gen_test_data_h, write_st_gen_triecode_h, write_st_gen_trienode_h
 
 @dataclass
 class OutputAction:
@@ -60,6 +60,9 @@ class OutputTable:
         max_output_length = len(unique_outputs[0][0]) if unique_outputs else 0
         output_bytes = bytearray()
         for output, output_index in unique_outputs:
+            if len(output) == 0:
+                output_index.set_index(-1)
+                continue
             i = output_bytes.find(output)
             if i == -1:
                 i = len(output_bytes)
@@ -114,6 +117,12 @@ class RuleFamilyTrie:
     compiled_rule: CompiledRule | None
     children: dict[TrieCode, 'RuleFamilyTrie']
 
+    def lookup(self, sequence: list[TrieCode]) -> RuleFamilyTrie | None:
+        if sequence:
+            child = self.children.get(sequence[0], None)
+            return child.lookup(sequence[1:]) if child else None
+        return self
+
     def build_and_add_compiledrule(self,
                                    outputs: OutputTable,
                                    sequence_tail: list[TrieCode],
@@ -131,7 +140,7 @@ class RuleFamilyTrie:
                                                      sup_rule=current_node.compiled_rule or sup_rule)
 
 ###############################################################################
-def compile_rules(parsed_rules: list[ParsedRule]) -> tuple[list[CompiledRule], OutputTable]:
+def compile_rules(parsed_rules: list[ParsedRule]) -> tuple[list[CompiledRule], OutputTable, RuleFamilyTrie]:
     def by_sequence_length(rule: ParsedRule) -> int:
         return len(rule.sequence)
     outputs = OutputTable()
@@ -145,7 +154,8 @@ def compile_rules(parsed_rules: list[ParsedRule]) -> tuple[list[CompiledRule], O
                                                  parsed_rule)
             for parsed_rule in parsed_rules
             ],
-            outputs
+            outputs,
+            family_tree
     )
 
 ###############################################################################
@@ -250,13 +260,13 @@ if __name__ == '__main__':
 
     if not user_config_file.is_file():
         with open(file=user_config_file, mode="a") as cf:
-            json.dump({ "rules_file_list": ["default_rules.hjson"] }, cf, ensure_ascii=False, indent=4)
+            json.dump({ "rules_file_list": ["default_rules.hjson", "default_rules_private.hjson"] }, cf, ensure_ascii=False, indent=4)
 
     config = SequenceTransformConfig.build(default_config_file, user_config_files=[user_config_file])
 
     rules_file_path_list = [user_config_path / rules_file for rules_file in config.rules_file_list]
     parsed_rules = parse_or_create_rules_files(config, rules_file_path_list)
-    compiled_rules, outputs = compile_rules(parsed_rules)
+    compiled_rules, outputs, family_tree = compile_rules(parsed_rules)
 
     trie_bytes, final_index, output_bytes, output_length_max = build_trie_and_output_tables(compiled_rules, outputs)
 
@@ -268,11 +278,6 @@ if __name__ == '__main__':
         defferred_output_count_max=max(map(lambda r: r.output_action.defferred_output_count, compiled_rules)),
     )
 
-    # pprint(parsed_rules)
-    # pprint(compiled_rules)
-    # print(CustomJSONEncoder(indent=4, ensure_ascii=False).encode(compiled_rules))
-    # print(output_bytes)
-
     output_path = cli_args.output_path # type: Path
 
     with open(file=output_path / "st_gen_data.h", mode="w", encoding="utf-8") as f:
@@ -282,6 +287,8 @@ if __name__ == '__main__':
     with open(file=output_path / "st_gen_trienode.h", mode="w", encoding="utf-8") as f:
         write_st_gen_trienode_h(stream=f)
     with open(file=output_path / "st_gen_triecode.h", mode="w", encoding="utf-8") as f:
-        write_st_gen_triecode_h(stream=f)
+        write_st_gen_triecode_h(config, stream=f)
+    with open(file=output_path / "st_gen_test_data.h", mode="w", encoding="utf-8") as f:
+        write_st_gen_test_data_h(config, parsed_rules=parsed_rules, stream=f)
 
     # print(f'{user_config_file} {" ".join([str(rf) for rf in config.rules_file_list])}')

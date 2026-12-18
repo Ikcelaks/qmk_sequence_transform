@@ -5,7 +5,8 @@
 
 #include "qmk_wrapper.h"
 #include "triecodes.h"
-#include "st_gen_metadata.h"
+// #include "st_gen_metadata.h"
+#include "st_gen_triecode.h"
 #include "st_assert.h"
 #include "predicates.h"
 #include <ctype.h>
@@ -54,28 +55,28 @@ static const char shifted_keycode_to_ascii_lut[53] PROGMEM = {
 bool st_is_seq_token_keycode(uint16_t keycode, uint16_t kc_seq_token_0)
 {
     const uint16_t kc_first = kc_seq_token_0;
-    const uint16_t kc_last = kc_first + SEQUENCE_TOKEN_COUNT;
+    const uint16_t kc_last = kc_first + TRIECODE_SEQUENCE_TOKEN_COUNT;
     return (kc_first <= keycode && keycode < kc_last);
 }
 //////////////////////////////////////////////////////////////////////
 bool st_is_seq_token_triecode(uint8_t triecode)
 {
-    const uint8_t tok_first = TRIECODE_SEQUENCE_TOKEN_0;
-    const uint8_t tok_last = tok_first + SEQUENCE_TOKEN_COUNT;
+    const uint8_t tok_first = TRIECODE_SEQUENCE_TOKEN_START;
+    const uint8_t tok_last = tok_first + TRIECODE_SEQUENCE_TOKEN_COUNT;
     return (tok_first <= triecode && triecode < tok_last);
 }
 //////////////////////////////////////////////////////////////////////
 bool st_is_seq_metachar_triecode(uint8_t triecode)
 {
-    const uint8_t pred_first = TRIECODE_SEQUENCE_METACHAR_0;
-    const uint8_t pred_last = pred_first + SEQUENCE_METACHAR_COUNT;
+    const uint8_t pred_first = TRIECODE_SEQUENCE_METACHARACTER_START;
+    const uint8_t pred_last = pred_first + TRIECODE_SEQUENCE_METACHARACTER_COUNT;
     return (pred_first <= triecode && triecode < pred_last);
 }
 //////////////////////////////////////////////////////////////////////
 bool st_is_trans_seq_ref_triecode(uint8_t triecode)
 {
-    return (TRIECODE_SEQUENCE_REF_TOKEN_0 <= triecode
-        && triecode < TRIECODE_SEQUENCE_REF_TOKEN_0 + SEQUENCE_REF_TOKEN_COUNT);
+    return (TRIECODE_TRANSFORM_SEQ_REFERENCE_START <= triecode
+        && triecode < TRIECODE_TRANSFORM_SEQ_REFERENCE_START + TRIECODE_TRANSFORM_SEQUENCE_REFERENCE_COUNT);
 }
 ////////////////////////////////////////////////////////////////////////////////
 // if triecode is a token that can be translated back to its user symbol,
@@ -83,7 +84,7 @@ bool st_is_trans_seq_ref_triecode(uint8_t triecode)
 char st_get_seq_token_ascii(uint8_t triecode)
 {
     if (st_is_seq_token_triecode(triecode)) {
-        return st_seq_token_ascii_chars[triecode - TRIECODE_SEQUENCE_TOKEN_0];
+        return st_seq_token_ascii_chars[triecode - TRIECODE_SEQUENCE_TOKEN_START];
     }
     return 0;
 }
@@ -102,7 +103,7 @@ char st_triecode_to_ascii(uint8_t triecode)
 uint8_t st_keycode_to_triecode(uint16_t keycode, uint16_t kc_seq_token_0)
 {
     if (st_is_seq_token_keycode(keycode, kc_seq_token_0)) {
-        return TRIECODE_SEQUENCE_TOKEN_0 + keycode - kc_seq_token_0;
+        return TRIECODE_SEQUENCE_TOKEN_START + keycode - kc_seq_token_0;
     }
     return st_keycode_to_ascii(keycode);
 }
@@ -137,11 +138,11 @@ bool st_match_triecode(uint8_t triecode, uint8_t key_triecode)
     if (!key_triecode) {
         return false;
     }
-    if (triecode < TRIECODE_SEQUENCE_METACHAR_0) {
+    if (triecode < TRIECODE_SEQUENCE_METACHARACTER_START) {
         // Not a MetaCharacter. Do an exact match
         return triecode == tolower(key_triecode);
     }
-    const uint8_t pred_index = triecode - TRIECODE_SEQUENCE_METACHAR_0;
+    const uint8_t pred_index = triecode - TRIECODE_SEQUENCE_METACHARACTER_START;
     return st_predicate_test_triecode(pred_index, key_triecode);
 }
 ////////////////////////////////////////////////////////////////////////////////
@@ -149,7 +150,7 @@ int st_get_seq_ref_index_if_valid(uint8_t triecode, uint8_t *seq_ref_index)
 {
     if (st_is_trans_seq_ref_triecode(triecode))
     {
-        *seq_ref_index = triecode - TRIECODE_SEQUENCE_REF_TOKEN_0;
+        *seq_ref_index = triecode - TRIECODE_TRANSFORM_SEQ_REFERENCE_START;
         return true;
     }
     return false;
@@ -182,14 +183,16 @@ uint8_t st_get_metachar_example_triecode(uint8_t triecode)
         case 0xA6:
             return ' ';
         case 0xA7:
-            return '%';
+            return '(';
+        default:
+            return '?';
     }
 }
 ////////////////////////////////////////////////////////////////////////////////
 uint16_t st_triecode_to_keycode(uint8_t triecode, uint16_t kc_seq_token_0)
 {
     if (st_is_seq_token_triecode(triecode)) {
-        return triecode - TRIECODE_SEQUENCE_TOKEN_0 + kc_seq_token_0;
+        return triecode - TRIECODE_SEQUENCE_TOKEN_START + kc_seq_token_0;
     }
     return st_ascii_to_keycode(triecode);
 }
@@ -199,9 +202,9 @@ uint16_t st_triecode_to_keycode(uint8_t triecode, uint16_t kc_seq_token_0)
 const char *st_get_seq_token_utf8(uint8_t triecode)
 {
     if (st_is_seq_token_triecode(triecode)) {
-        return st_seq_tokens[triecode - TRIECODE_SEQUENCE_TOKEN_0];
+        return st_seq_tokens[triecode - TRIECODE_SEQUENCE_TOKEN_START];
     } if (st_is_seq_metachar_triecode(triecode)) {
-        return st_seq_metachars[triecode - TRIECODE_SEQUENCE_METACHAR_0];
+        return st_seq_metachars[triecode - TRIECODE_SEQUENCE_METACHARACTER_START];
     } else if (triecode == ' ') {
         return st_space_token;
     }
@@ -213,9 +216,9 @@ const char *st_get_seq_token_utf8(uint8_t triecode)
 const char *st_get_trans_token_utf8(uint8_t triecode)
 {
     if (st_is_trans_seq_ref_triecode(triecode)) {
-        return st_trans_seq_ref_tokens[triecode - TRIECODE_SEQUENCE_REF_TOKEN_0];
+        return st_trans_seq_ref_tokens[triecode - TRIECODE_TRANSFORM_SEQ_REFERENCE_START];
     } if (st_is_seq_metachar_triecode(triecode)) {
-        return st_seq_metachars[triecode - TRIECODE_SEQUENCE_METACHAR_0];
+        return st_seq_metachars[triecode - TRIECODE_SEQUENCE_METACHARACTER_START];
     } else if (triecode == ' ') {
         return st_space_token;
     }
@@ -224,7 +227,7 @@ const char *st_get_trans_token_utf8(uint8_t triecode)
 //////////////////////////////////////////////////////////////////
 uint16_t st_test_ascii_to_keycode(char c)
 {
-    for (int i = 0; i < SEQUENCE_TOKEN_COUNT; ++i) {
+    for (int i = 0; i < TRIECODE_SEQUENCE_TOKEN_COUNT; ++i) {
         if (c == st_seq_token_ascii_chars[i]) {
             return TEST_KC_SEQ_TOKEN_0 + i;
         }
